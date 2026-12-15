@@ -67,6 +67,7 @@ a.chip{text-decoration:none}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:24px}
 h1{font:400 clamp(30px,3.4vw,40px)/1.1 var(--serif);letter-spacing:-.03em;margin:0 0 10px}
 .desc{color:var(--muted);margin:0;max-width:70ch}
+.head .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;flex:none}
 .pop-wrap{position:relative}
 .pop{position:absolute;right:0;top:42px;z-index:10;background:var(--bg);border:1px solid var(--line);box-shadow:0 8px 24px #0000001a;min-width:260px;padding:6px}
 .pop .row{display:flex;align-items:center;gap:10px;padding:10px}
@@ -148,6 +149,7 @@ td.serif{font:16px var(--serif)}
 .msgs p{margin:0}
 .me{margin-left:56px;background:var(--side);border:1px solid var(--line);padding:12px 14px}
 .bts{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);padding:8px 10px;color:var(--muted);font-size:12px;align-self:flex-start}
+.md{display:flex;flex-direction:column;gap:8px}.md ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}.md b{font-weight:500}.md code{font-size:12px;background:var(--side);border:1px solid var(--line);padding:0 4px}
 .msgs h4{font:400 20px var(--serif);margin:4px 0 0}
 .mt{border:1px solid var(--line);font-size:12px}
 .mt div{display:grid;grid-template-columns:96px 64px 1fr;border-bottom:1px solid var(--line)}
@@ -376,14 +378,14 @@ function donut(items,cols){const tot=items.reduce((s,x)=>s+x[1],0),R=70,r=48,c=7
 const dash=(x1,x2,y,on=3,off=3)=>`<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-dasharray="${on} ${off}"/>`;
 const smooth=p=>{let d=`M${p[0][0]} ${p[0][1]}`;for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;d+=` C${b[0]+(c[0]-a[0])/6} ${b[1]+(c[1]-a[1])/6} ${c[0]-(e[0]-b[0])/6} ${c[1]-(e[1]-b[1])/6} ${c[0]} ${c[1]}`;}return d;};
 const HATCH=id=>`<defs><pattern id="${id}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--bg)"/><line x1="0" y1="0" x2="0" y2="4" stroke="var(--grey)" stroke-width="1.2"/></pattern></defs>`;
-function draw(svg,w){const Wd=svg.clientWidth||600,H=250,L=40,T=12,B=220;svg.setAttribute('viewBox',`0 0 ${Wd} ${H}`);svg.setAttribute('height',H);
+function draw(svg,w){const Wd=svg.clientWidth||600,H=250,T=12,B=220,L=w.tick?Math.max(40,Math.max(...w.ticks.map(t=>w.tick(t).length))*6.2+16):40;svg.setAttribute('viewBox',`0 0 ${Wd} ${H}`);svg.setAttribute('height',H);
  const ys=v=>B-(v-(w.min||0))/((w.max)-(w.min||0))*(B-T);let s='';
- for(const t of w.ticks){if(!(w.target&&t===w.target.v))s+=dash(L,Wd,ys(t));s+=`<text x="${L-10}" y="${ys(t)+4}" text-anchor="end">${esc(num(t))}</text>`;}
+ for(const t of w.ticks){if(!(w.target&&t===w.target.v))s+=dash(L,Wd,ys(t));s+=`<text x="${L-10}" y="${ys(t)+4}" text-anchor="end">${esc(w.tick?w.tick(t):num(t))}</text>`;}
  if(w.t==='line'){const n=w.labels.length,xs=i=>L+14+(Wd-L-28)*i/(n-1);
   if(w.target){const y=ys(w.target.v),lab=w.target.label,pw=lab.length*6.4+16;s+=`<line x1="${L+pw+8}" x2="${Wd}" y1="${y}" y2="${y}" stroke="var(--mid)" stroke-dasharray="2 4" stroke-width="1.2"/><rect x="${L+4}" y="${y-11}" width="${pw}" height="22" fill="var(--ink)"/><text class="pill" x="${L+4+pw/2}" y="${y+4}" text-anchor="middle">${esc(lab)}</text>`;}
   w.series.forEach((sr,k)=>{const pts=sr.data.map((v,i)=>v==null?null:[xs(i),ys(v)]).filter(Boolean);s+=`<path d="${smooth(pts)}" fill="none" stroke="${k?'var(--light)':'var(--ink)'}" stroke-width="${k?1.5:1.8}" ${sr.dash?'stroke-dasharray="4 3"':''}/>`;
    pts.forEach((p,i)=>{const last=i===pts.length-1&&!k;s+=`<circle cx="${p[0]}" cy="${p[1]}" r="${last?4.5:k?0:2.5}" fill="${last?'var(--ink)':'var(--bg)'}" stroke="${last?'var(--bg)':'var(--ink)'}" stroke-width="${last?2:1.4}"><title>${esc(w.labels[i])}: ${esc(w.fmt(sr.data[i]))}</title></circle>`;});});
-  w.labels.forEach((l,i)=>s+=`<text x="${xs(i)}" y="${B+20}" text-anchor="middle">${esc(l)}</text>`);}
+  {const every=Math.ceil(w.labels.length/Math.max(1,Math.floor((Wd-L)/64)));w.labels.forEach((l,i)=>{if(i%every&&i!==w.labels.length-1)return;s+=`<text x="${xs(i)}" y="${B+20}" text-anchor="${i===w.labels.length-1&&i>0?'end':i===0?'start':'middle'}">${esc(l)}</text>`;});}}
  if(w.t==='bar'){const n=w.data.length,gw=(Wd-L)/n,bw=Math.min(26,gw*.5),hid='h'+svg.id;s=HATCH(hid)+s;
   w.data.forEach((v,i)=>{const cx=L+gw*(i+.5),x=cx-bw/2;const empty=!v,part=w.partial===i;const y=empty?ys(w.max*.08):ys(v);s+=`<rect x="${x}" y="${y}" width="${bw}" height="${B-y}" fill="${empty||part?`url(#${hid})`:'var(--ink)'}" ${empty||part?'stroke="var(--grey)"':''}><title>${esc(w.labels[i])}: ${empty?'belum ada data':esc(w.fmt(v))}</title></rect><text x="${cx}" y="${B+20}" text-anchor="middle">${esc(w.labels[i])}</text>`;});}
  if(w.t==='waterfall'){const n=w.steps.length,gw=(Wd-L)/n,bw=Math.min(40,gw*.5),hid='h'+svg.id;s=HATCH(hid)+s;
@@ -434,6 +436,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();if(!$
 matchMedia('(max-width:860px)').addEventListener('change',()=>{const b=$('#mBuild');if(b)b.hidden=!matchMedia('(max-width:860px)').matches;});
 /* ================= LIVE MODE (Vercel + API) ================= */
 const api=async(path,opt={})=>{const r=await fetch('api/'+path,{headers:{'Content-Type':'application/json'},...opt});let j=null;try{j=await r.json();}catch(_){}if(!r.ok)throw new Error(j?.error||('HTTP '+r.status));return j;};
+const md=t=>{const inl=x=>esc(x).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');let out='',list=false;for(const line of t.split('\n')){const m=line.match(/^\s*[-*]\s+(.*)/);if(m){if(!list){out+='<ul>';list=true;}out+=`<li>${inl(m[1])}</li>`;continue;}if(list){out+='</ul>';list=false;}if(line.trim())out+=`<p>${inl(line)}</p>`;}return out+(list?'</ul>':'');};
 const fmtv=(v,f)=>{const n=typeof v==='number'?v:Number(v);if(v===null||v===undefined||v==='')return '—';if(!Number.isFinite(n))return String(v);
  if(f==='currency_idr'){const a=Math.abs(n),s=n<0?'(':'',e=n<0?')':'';return s+(a>=1e9?'Rp'+num(a/1e9)+' M':a>=1e6?'Rp'+num(a/1e6)+' jt':a>=1e3?'Rp'+num(a/1e3,0)+' rb':'Rp'+num(a,0))+e;}
  if(f==='percent')return num(n)+'%';return Math.abs(n)>=1e6?num(n/1e6)+' jt':num(n,Math.abs(n)<10?2:1);};
@@ -515,9 +518,9 @@ L.paint=(el,w,{columns,rows})=>{const body=el.querySelector('.body');
  if(w.type==='progress'){body.innerHTML=`<div class="bars">${rows.map(r=>{const v=Number(r[columns[1]]),t=columns[2]?Number(r[columns[2]]):null;const p=t?Math.max(0,Math.min(100,v/t*100)):Math.max(0,Math.min(100,v));return `<div><div class="t"><span>${esc(lab(r[columns[0]]))}</span><span>${t?`${num(p,0)}% · ${esc(fmtv(v,w.format))} dari ${esc(fmtv(t,w.format))}`:esc(fmtv(v,'percent'))}</span></div><div class="track"><i style="width:${p}%"></i></div></div>`;}).join('')}</div>`;return;}
  if(w.type==='donut'){const items=rows.slice(0,8).map(r=>[lab(r[columns[0]]),Math.max(0,Number(r[columns[1]])||0)]);const tot=items.reduce((s,x)=>s+x[1],0)||1;const cols=['var(--ink)','var(--mid)','var(--light)','var(--grey)','h','var(--text)','var(--line)','h'];
   body.innerHTML=`<div class="donut">${donut(items,cols)}<ul>${items.map(([n,v],i)=>`<li><i class="sw ${cols[i]==='h'?'h':''}" style="${cols[i]==='h'?'':`background:${cols[i]}`}"></i><span>${esc(n)}</span><b>${Math.round(v/tot*100)}%</b></li>`).join('')}</ul></div>`;return;}
- const series=columns.slice(1).filter(c=>rows.some(r=>isNum(r[c]))).slice(0,3);const labels=rows.map(r=>{const v=r[columns[0]];return /^\d{4}-\d{2}-\d{2}T/.test(String(v))?new Date(v).toLocaleDateString('id-ID',{month:'short',year:'2-digit'}):lab(v);});
+ const series=columns.slice(1).filter(c=>rows.some(r=>isNum(r[c]))).slice(0,3);const labels=rows.map(r=>{const v=String(r[columns[0]]??'');if(/^\d{4}-\d{2}$/.test(v))return new Date(v+'-01T00:00:00').toLocaleDateString('id-ID',{month:'short',year:'2-digit'});if(/^\d{4}-\d{2}-\d{2}T00:00:00/.test(v)&&/T00:00:00(\.000)?Z?$/.test(v)&&rows.length<=24)return new Date(v).toLocaleDateString('id-ID',{month:'short',year:'2-digit'});if(/^\d{4}-\d{2}-\d{2}/.test(v))return new Date(v.slice(0,10)+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short'});return lab(r[columns[0]]);});
  const vals=series.flatMap(c=>rows.map(r=>Number(r[c]))).filter(Number.isFinite).concat(w.target!=null?[w.target]:[]);const hi=niceMax(Math.max(...vals,0)),lo=Math.min(0,...vals);
- const spec={t:w.type,labels,min:lo,max:hi,ticks:ticksFor(lo,hi),fmt:v=>fmtv(v,w.format),series:series.map((c,k)=>({name:c,data:rows.map(r=>isNum(r[c])?Number(r[c]):null),dash:k>0})),data:rows.map(r=>Number(r[series[0]])||0),target:w.target!=null?{v:w.target,label:'Target · '+fmtv(w.target,w.format)}:null,legend:series.map((c,k)=>[c,k?'#a3a3a3':''])};
+ const spec={t:w.type,labels,min:lo,max:hi,ticks:ticksFor(lo,hi),fmt:v=>fmtv(v,w.format),tick:v=>fmtv(v,w.format),series:series.map((c,k)=>({name:c,data:rows.map(r=>isNum(r[c])?Number(r[c]):null),dash:k>0})),data:rows.map(r=>Number(r[series[0]])||0),target:w.target!=null?{v:w.target,label:'Target · '+fmtv(w.target,w.format)}:null,legend:series.map((c,k)=>[c,k?'#a3a3a3':''])};
  const id='c'+(++uid);charts.push([id,spec]);
  body.innerHTML=(w.type==='line'?lg([...series.map((c,k)=>[c,k?'dash':'']),...(spec.target?[['Target','dot']]:[])]):lg(spec.legend))+`<svg class="ch" id="${id}" role="img" aria-label="${esc(w.title)}"></svg>`;
  const svg=document.getElementById(id);ro.observe(svg);draw(svg,spec);};
@@ -563,7 +566,7 @@ L.send=async e=>{e.preventDefault();const t=$('#prompt').value.trim();if(!t||L.b
   for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(!line.trim())continue;const ev=JSON.parse(line);
    if(ev.type==='chat')L.state.chat=ev.chat_id;
    if(ev.type==='tool'){steps++;act.textContent=`${ev.label} · ${steps} langkah`;}
-   if(ev.type==='text'){const p=document.createElement('p');p.textContent=ev.text;m.appendChild(p);}
+   if(ev.type==='text'){const d=document.createElement('div');d.className='md';d.innerHTML=md(ev.text);m.appendChild(d);}
    if(ev.type==='error'){const p=document.createElement('p');p.className='note';p.textContent=ev.message;m.appendChild(p);}
    if(ev.type==='saved')saved=ev.dashboard_id;
    m.scrollTop=m.scrollHeight;}}
