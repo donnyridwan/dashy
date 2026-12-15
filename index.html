@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Dasbor lokal</title>
-<meta name="claude:search" content="Prototipe aplikasi dashboard lokal: sidebar tetap berisi daftar dashboard, dan area konten berisi kartu chart yang berganti sesuai file YAML. Pengguna berpindah dashboard, mengklik bar untuk melihat nilai, mengganti periode Minggu/Bulan/Tahun, mencari widget, dan membuka panel YAML. Tampilan kartu putih bersudut bulat dengan aksen ungu, lime, dan biru, seperti dashboard analitik atau BI tool.">
+<title>Dashy</title>
+<meta name="claude:search" content="Dashy adalah prototipe dashboard analitik: sidebar berisi empat dashboard, dan area konten berisi kartu chart yang berganti per dashboard. Pengguna berpindah dashboard, mengklik bar atau titik untuk melihat nilai, mengganti periode Minggu/Bulan/Tahun, mencari widget, dan membuka tabel data tiap kartu. Tampilan kartu putih bersudut bulat dengan aksen ungu, lime, dan biru, seperti BI tool atau admin panel.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
@@ -116,7 +116,7 @@ tbody tr:nth-child(odd){background:var(--soft)}
 .card.tbl{min-height:0}
 .note{font-size:13px;color:var(--mut);margin-top:18px}
 .empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:48px 0}
-/* yaml drawer */
+/* data drawer */
 .shade{position:fixed;inset:0;background:#0f0e0e55;z-index:20}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--card);border-left:1px solid var(--line);z-index:21;display:flex;flex-direction:column;padding:18px 20px calc(18px + env(safe-area-inset-bottom,0px));padding-right:max(20px,env(safe-area-inset-right,0px));box-shadow:-20px 0 40px #0000001a}
 .drawer header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
@@ -150,11 +150,10 @@ pre{flex:1;overflow:auto;margin:0;background:var(--soft);border-radius:16px;padd
 
 <div class="app">
  <aside>
-  <div class="brand"><svg viewBox="0 0 26 24" aria-hidden="true"><rect x="2" y="13" width="5.5" height="10" rx="2" fill="var(--p)"/><rect x="10.25" y="7" width="5.5" height="16" rx="2" fill="var(--ink)"/><rect x="18.5" y="1" width="5.5" height="22" rx="2" fill="var(--ink)"/></svg>Dasbor</div>
-  <div class="grp">Dashboard kamu</div>
+  <div class="brand"><svg viewBox="0 0 26 24" aria-hidden="true"><rect x="2" y="13" width="5.5" height="10" rx="2" fill="var(--p)"/><rect x="10.25" y="7" width="5.5" height="16" rx="2" fill="var(--ink)"/><rect x="18.5" y="1" width="5.5" height="22" rx="2" fill="var(--ink)"/></svg>Dashy</div>
+  <div class="grp">Dashboard</div>
   <nav class="nav" id="nav" aria-label="Dashboard"></nav>
-  <div class="hint"><b>Tambah dashboard</b>Minta Claude Code membuat file baru di <code>dashboards/</code>. Shell ini tetap; hanya widget di dalamnya yang berubah.</div>
-  <div class="local"><span class="dot"></span><div><div>Mode lokal</div><div style="color:var(--mut)">localhost:3000 · read-only</div></div></div>
+  <div class="hint"><b>Data contoh</b>Semua angka di sini adalah contoh. Klik bar atau titik untuk melihat nilainya, dan tombol ↗ untuk melihat tabel datanya.</div>
  </aside>
  <main>
   <div class="top">
@@ -164,19 +163,18 @@ pre{flex:1;overflow:auto;margin:0;background:var(--soft);border-radius:16px;padd
    </div>
    <div class="acts">
     <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><input id="q" type="search" placeholder="Cari widget…" aria-label="Cari widget"></label>
-    <button class="btn" id="refresh" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>Muat ulang</button>
-    <button class="btn dark" id="yamlBtn" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/></svg>Lihat YAML</button>
+    <button class="btn dark" id="refresh" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></svg>Muat ulang</button>
    </div>
   </div>
   <div class="grid" id="grid"></div>
-  <p class="note">Data contoh. Di aplikasi asli, angka diambil dari query di tiap file YAML.</p>
+  <p class="note">Semua angka di Dashy adalah data contoh.</p>
  </main>
 </div>
 <div class="shade" id="shade" hidden></div>
-<section class="drawer" id="drawer" hidden aria-label="File YAML">
- <header><h2 id="yFile">revenue.yaml</h2><button class="btn" id="copy" type="button">Salin</button><button class="btn x" id="close" type="button" aria-label="Tutup">Tutup</button></header>
- <p>File ini yang ditulis dan diedit Claude Code. Setiap blok <b>widgets</b> menjadi satu kartu.</p>
- <pre id="yaml"></pre>
+<section class="drawer" id="drawer" hidden aria-label="Data widget">
+ <header><h2 id="dTitle">Data</h2><button class="btn" id="copy" type="button">Salin</button><button class="btn x" id="close" type="button" aria-label="Tutup">Tutup</button></header>
+ <p>Angka di balik kartu ini. Salin untuk ditempel ke spreadsheet.</p>
+ <div class="scroll" id="dt"></div>
 </section>
 
 <script>
@@ -198,73 +196,54 @@ const days30=[...Array(30)].map((_,i)=>i+1);
 const wave=(n,b,a,f,p)=>[...Array(n)].map((_,i)=>Math.round(b+a*Math.sin(i*f+p)+a*.5*Math.sin(i*f*2.3+p*2)+i*b*.012));
 
 const DASH=[
-{id:'revenue',file:'revenue.yaml',title:'Pendapatan',nav:'pie',src:'postgres_produksi',srcLabel:'Postgres · produksi',widgets:[
- {type:'bar',title:'Pendapatan bulanan',icon:'pie',caption:'Total pendapatan per bulan',value:'Rp61,2 jt',badge:'+Rp2,4 jt',trend:'4,1%',labels:['Jun','Jul','Agu','Sep','Okt','Nov'],data:[38,42,47,51,58.8,61.2],hi:5,pre:'Rp',unit:' jt',
-  q:"SELECT date_trunc('month', paid_at) AS bulan,\n       sum(amount) / 1e6 AS juta\nFROM payments\nWHERE paid_at > now() - interval '6 months'\nGROUP BY 1 ORDER BY 1;"},
- {type:'hbar',title:'Pendapatan per kuartal',icon:'coin',caption:'Realisasi dibanding target 2026',value:'Rp168 jt',badge:'76%',trend:'12%',rows:[['Q1',38,45],['Q2',41,45],['Q3',47,50],['Q4',42,55]],pre:'Rp',unit:' jt',
-  q:"SELECT 'Q' || extract(quarter FROM paid_at) AS kuartal,\n       sum(amount) / 1e6 AS realisasi,\n       max(t.target) AS target\nFROM payments JOIN targets t USING (quarter)\nGROUP BY 1 ORDER BY 1;"},
+{id:'revenue',title:'Pendapatan',nav:'pie',widgets:[
+ {type:'bar',title:'Pendapatan bulanan',icon:'pie',caption:'Total pendapatan per bulan',value:'Rp61,2 jt',badge:'+Rp2,4 jt',trend:'4,1%',labels:['Jun','Jul','Agu','Sep','Okt','Nov'],data:[38,42,47,51,58.8,61.2],hi:5,pre:'Rp',unit:' jt'},
+ {type:'hbar',title:'Pendapatan per kuartal',icon:'coin',caption:'Realisasi dibanding target 2026',value:'Rp168 jt',badge:'76%',trend:'12%',rows:[['Q1',38,45],['Q2',41,45],['Q3',47,50],['Q4',42,55]],pre:'Rp',unit:' jt'},
  {type:'donut',title:'Sumber pendapatan',icon:'grid',segs:['Minggu','Bulan','Tahun'],sets:[
   [['Perpanjangan',58],['Pelanggan baru',30],['Upgrade paket',8],['Add-on',4]],
   [['Perpanjangan',62],['Pelanggan baru',23],['Upgrade paket',10],['Add-on',5]],
-  [['Perpanjangan',66],['Pelanggan baru',19],['Upgrade paket',11],['Add-on',4]]],
-  q:"SELECT source, round(100.0 * sum(amount) / sum(sum(amount)) OVER (), 0) AS persen\nFROM payments\nWHERE paid_at > now() - interval :periode\nGROUP BY source;"},
- {type:'line',title:'Pemasukan vs pengeluaran',icon:'trend',span:2,labels:['Jun','Jul','Agu','Sep','Okt','Nov'],pre:'Rp',unit:' jt',series:[['Pemasukan',[38,42,47,51,58.8,61.2]],['Pengeluaran',[30,35,33,39,41,44]]],hi:5,
-  q:"SELECT bulan, pemasukan, pengeluaran\nFROM v_cashflow_bulanan\nWHERE bulan > now() - interval '6 months'\nORDER BY bulan;"},
+  [['Perpanjangan',66],['Pelanggan baru',19],['Upgrade paket',11],['Add-on',4]]]},
+ {type:'line',title:'Pemasukan vs pengeluaran',icon:'trend',span:2,labels:['Jun','Jul','Agu','Sep','Okt','Nov'],pre:'Rp',unit:' jt',series:[['Pemasukan',[38,42,47,51,58.8,61.2]],['Pengeluaran',[30,35,33,39,41,44]]],hi:5},
  {type:'progress',title:'Pengeluaran rata-rata',icon:'bank',caption:'Biaya operasional per kategori',segs:['Minggu','Bulan','Tahun'],sets:[
   [['Server & database',82,'Rp2,9 jt'],['Iklan',51,'Rp1,3 jt'],['Langganan tools',14,'Rp0,4 jt']],
   [['Server & database',84,'Rp11,9 jt'],['Iklan',48,'Rp5,4 jt'],['Langganan tools',16,'Rp1,6 jt']],
-  [['Server & database',79,'Rp138 jt'],['Iklan',55,'Rp71 jt'],['Langganan tools',18,'Rp19 jt']]],
-  q:"SELECT kategori, persen_anggaran, total\nFROM v_pengeluaran\nWHERE periode = :periode;"},
+  [['Server & database',79,'Rp138 jt'],['Iklan',55,'Rp71 jt'],['Langganan tools',18,'Rp19 jt']]]},
  {type:'table',title:'Paket teratas',icon:'table',span:3,cols:['#','Paket','Pendapatan','Pelanggan','Churn','Status'],num:[2,3,4],rows:[
-  ['1','Business','Rp28,4 jt','412','1,8%','Aktif'],['2','Pro','Rp19,7 jt','538','2,4%','Aktif'],['3','Enterprise','Rp9,3 jt','24','0,0%','Aktif'],['4','Starter','Rp3,8 jt','310','4,1%','Ditinjau']],
-  q:"SELECT plan, sum(amount) AS pendapatan, count(DISTINCT customer_id) AS pelanggan, churn_rate\nFROM v_plan_summary\nORDER BY pendapatan DESC LIMIT 10;"}
+  ['1','Business','Rp28,4 jt','412','1,8%','Aktif'],['2','Pro','Rp19,7 jt','538','2,4%','Aktif'],['3','Enterprise','Rp9,3 jt','24','0,0%','Aktif'],['4','Starter','Rp3,8 jt','310','4,1%','Ditinjau']]}
 ]},
-{id:'produk',file:'penjualan-produk.yaml',title:'Penjualan produk',nav:'bars',src:'postgres_produksi',srcLabel:'Postgres · produksi',widgets:[
- {type:'bar',style:'dark',title:'Unit terjual per bulan',icon:'bars',span:2,caption:'Desember masih berjalan',value:'8.420 unit',badge:'+912',trend:'12%',labels:['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'],data:[5200,5900,8100,6400,6000,7400,6800,6900,5600,7500,8420,3100],hi:10,fut:1,unit:' unit',
-  q:"SELECT date_trunc('month', created_at) AS bulan, sum(qty) AS unit\nFROM order_items\nWHERE created_at >= date_trunc('year', now())\nGROUP BY 1 ORDER BY 1;"},
- {type:'tree',title:'Penjualan per kategori',icon:'grid',tiles:[['Elektronik','38%','+2,6%'],['Lainnya','6%','−1,2%'],['Rumah tangga','19%','−0,2%'],['Fashion','21%','+0,7%'],['Aksesori','16%','+1,2%']],
-  q:"SELECT category, round(100.0 * sum(qty) / sum(sum(qty)) OVER (), 0) AS persen\nFROM order_items JOIN products USING (product_id)\nGROUP BY category;"},
- {type:'group',title:'Toko vs online',icon:'trend',span:2,labels:['Jun','Jul','Agu','Sep','Okt','Nov'],names:['Toko','Online'],data:[[2600,3400],[2300,4500],[2100,4800],[2500,3100],[2800,4700],[3000,5420]],unit:' unit',
-  q:"SELECT date_trunc('month', created_at) AS bulan,\n       sum(qty) FILTER (WHERE channel = 'store') AS toko,\n       sum(qty) FILTER (WHERE channel = 'online') AS online\nFROM order_items GROUP BY 1 ORDER BY 1;"},
+{id:'produk',title:'Penjualan produk',nav:'bars',widgets:[
+ {type:'bar',style:'dark',title:'Unit terjual per bulan',icon:'bars',span:2,caption:'Desember masih berjalan',value:'8.420 unit',badge:'+912',trend:'12%',labels:['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'],data:[5200,5900,8100,6400,6000,7400,6800,6900,5600,7500,8420,3100],hi:10,fut:1,unit:' unit'},
+ {type:'tree',title:'Penjualan per kategori',icon:'grid',tiles:[['Elektronik','38%','+2,6%'],['Lainnya','6%','−1,2%'],['Rumah tangga','19%','−0,2%'],['Fashion','21%','+0,7%'],['Aksesori','16%','+1,2%']]},
+ {type:'group',title:'Toko vs online',icon:'trend',span:2,labels:['Jun','Jul','Agu','Sep','Okt','Nov'],names:['Toko','Online'],data:[[2600,3400],[2300,4500],[2100,4800],[2500,3100],[2800,4700],[3000,5420]],unit:' unit'},
  {type:'progress',title:'Target penjualan',icon:'bank',caption:'Pencapaian per kategori',segs:['Minggu','Bulan','Tahun'],sets:[
   [['Elektronik',71,'710 / 1.000'],['Fashion',58,'290 / 500'],['Aksesori',36,'180 / 500']],
   [['Elektronik',92,'3.200 / 3.500'],['Fashion',64,'1.770 / 2.750'],['Aksesori',41,'1.350 / 3.300']],
-  [['Elektronik',88,'34.900 / 39.600'],['Fashion',70,'19.200 / 27.400'],['Aksesori',47,'15.500 / 33.000']]],
-  q:"SELECT category, sold, target, round(100.0 * sold / target) AS persen\nFROM v_target_kategori WHERE periode = :periode;"},
+  [['Elektronik',88,'34.900 / 39.600'],['Fashion',70,'19.200 / 27.400'],['Aksesori',47,'15.500 / 33.000']]]},
  {type:'table',title:'Produk teratas',icon:'table',span:3,cols:['#','Produk','Kategori','Unit','Pendapatan','Stok'],num:[3,4],rows:[
-  ['1','Earbuds Nada S2','Elektronik','1.240','Rp186 jt','Aman'],['2','Kaos Basic Oversize','Fashion','980','Rp78 jt','Aman'],['3','Charger GaN 65W','Aksesori','760','Rp114 jt','Menipis'],['4','Rice Cooker Mini','Rumah tangga','430','Rp107 jt','Aman'],['5','Tas Laptop 14"','Aksesori','390','Rp62 jt','Habis']],
-  q:"SELECT p.name, p.category, sum(qty) AS unit, sum(qty * price) AS pendapatan, p.stock_status\nFROM order_items JOIN products p USING (product_id)\nGROUP BY 1,2,5 ORDER BY unit DESC LIMIT 5;"}
+  ['1','Earbuds Nada S2','Elektronik','1.240','Rp186 jt','Aman'],['2','Kaos Basic Oversize','Fashion','980','Rp78 jt','Aman'],['3','Charger GaN 65W','Aksesori','760','Rp114 jt','Menipis'],['4','Rice Cooker Mini','Rumah tangga','430','Rp107 jt','Aman'],['5','Tas Laptop 14"','Aksesori','390','Rp62 jt','Habis']]}
 ]},
-{id:'user',file:'user-baru.yaml',title:'User baru',nav:'user',src:'postgres_produksi',srcLabel:'Postgres · produksi',widgets:[
- {type:'area',title:'Pendaftaran harian',icon:'user',span:2,caption:'User baru per hari, November',value:'1.284',badge:'+38',trend:'3,1%',labels:days30.map(d=>d+' Nov'),data:wave(30,36,9,.55,1),hi:21,unit:' user',
-  q:"SELECT created_at::date AS hari, count(*) AS user_baru\nFROM users\nWHERE created_at >= date_trunc('month', now())\nGROUP BY 1 ORDER BY 1;"},
+{id:'user',title:'User baru',nav:'user',widgets:[
+ {type:'area',title:'Pendaftaran harian',icon:'user',span:2,caption:'User baru per hari, November',value:'1.284',badge:'+38',trend:'3,1%',labels:days30.map(d=>d+' Nov'),data:wave(30,36,9,.55,1),hi:21,unit:' user'},
  {type:'donut',title:'Asal user',icon:'grid',segs:['Minggu','Bulan','Tahun'],sets:[
   [['Organik',44],['Iklan',31],['Referral',17],['Lainnya',8]],
   [['Organik',48],['Iklan',26],['Referral',19],['Lainnya',7]],
-  [['Organik',52],['Iklan',22],['Referral',18],['Lainnya',8]]],
-  q:"SELECT utm_source, round(100.0 * count(*) / sum(count(*)) OVER (), 0) AS persen\nFROM users WHERE created_at > now() - interval :periode\nGROUP BY 1;"},
+  [['Organik',52],['Iklan',22],['Referral',18],['Lainnya',8]]]},
  {type:'heat',title:'Aktivitas per jam',icon:'clock',span:2,cols:['Sen','Sel','Rab','Kam','Jum','Sab','Min'],rows:['08.00','10.00','12.00','14.00','16.00','18.00','20.00'],
-  data:[[1,1,2,2,1,0,0],[2,3,3,4,3,1,0],[2,4,4,4,3,1,1],[3,4,4,3,4,1,1],[2,3,4,3,2,1,1],[1,2,2,2,2,2,1],[0,1,1,2,1,3,2]],
-  q:"SELECT extract(isodow FROM ts) AS hari, date_trunc('hour', ts)::time AS jam, count(*) AS aktivitas\nFROM events WHERE ts > now() - interval '30 days'\nGROUP BY 1,2;"},
+  data:[[1,1,2,2,1,0,0],[2,3,3,4,3,1,0],[2,4,4,4,3,1,1],[3,4,4,3,4,1,1],[2,3,4,3,2,1,1],[1,2,2,2,2,2,1],[0,1,1,2,1,3,2]]},
  {type:'progress',title:'Aktivasi user baru',icon:'funnel',caption:'Langkah setelah mendaftar',segs:['Minggu','Bulan','Tahun'],sets:[
   [['Verifikasi email',79,'228 user'],['Buat dashboard pertama',51,'147 user'],['Undang tim',18,'52 user']],
   [['Verifikasi email',82,'1.053 user'],['Buat dashboard pertama',54,'693 user'],['Undang tim',21,'270 user']],
-  [['Verifikasi email',80,'11.420 user'],['Buat dashboard pertama',57,'8.130 user'],['Undang tim',24,'3.420 user']]],
-  q:"SELECT step, users, round(100.0 * users / first_value(users) OVER ()) AS persen\nFROM v_activation_funnel WHERE periode = :periode;"}
+  [['Verifikasi email',80,'11.420 user'],['Buat dashboard pertama',57,'8.130 user'],['Undang tim',24,'3.420 user']]]}
 ]},
-{id:'pipeline',file:'pipeline-sales.yaml',title:'Pipeline sales',nav:'funnel',src:'sales_csv',srcLabel:'CSV · sales.csv',draft:true,widgets:[
- {type:'hbar',title:'Tahapan pipeline',icon:'funnel',span:2,caption:'Jumlah deal per tahap dari 120 prospek',value:'Rp1,9 M',badge:'120 deal',trend:'9%',rows:[['Prospek',120,120],['Kualifikasi',84,120],['Proposal',46,120],['Negosiasi',22,120],['Closing',11,120]],unit:' deal',
-  q:"SELECT stage, count(*) AS deal\nFROM sales\nGROUP BY stage\nORDER BY min(stage_order);"},
+{id:'pipeline',title:'Pipeline sales',nav:'funnel',widgets:[
+ {type:'hbar',title:'Tahapan pipeline',icon:'funnel',span:2,caption:'Jumlah deal per tahap dari 120 prospek',value:'Rp1,9 M',badge:'120 deal',trend:'9%',rows:[['Prospek',120,120],['Kualifikasi',84,120],['Proposal',46,120],['Negosiasi',22,120],['Closing',11,120]],unit:' deal'},
  {type:'donut',title:'Status deal',icon:'grid',segs:['Minggu','Bulan','Tahun'],sets:[
   [['Berjalan',61],['Menang',14],['Kalah',17],['Ditunda',8]],
   [['Berjalan',55],['Menang',19],['Kalah',18],['Ditunda',8]],
-  [['Berjalan',38],['Menang',27],['Kalah',29],['Ditunda',6]]],
-  q:"SELECT status, round(100.0 * count(*) / sum(count(*)) OVER (), 0) AS persen\nFROM sales WHERE updated_at > now() - interval :periode\nGROUP BY status;"},
- {type:'line',title:'Deal masuk vs closing',icon:'trend',span:3,labels:['Jun','Jul','Agu','Sep','Okt','Nov'],series:[['Deal masuk',[14,19,17,24,21,25]],['Closing',[3,4,6,5,7,8]]],hi:5,unit:' deal',
-  q:"SELECT date_trunc('month', created_at) AS bulan,\n       count(*) AS masuk,\n       count(*) FILTER (WHERE status = 'won') AS closing\nFROM sales GROUP BY 1 ORDER BY 1;"},
+  [['Berjalan',38],['Menang',27],['Kalah',29],['Ditunda',6]]]},
+ {type:'line',title:'Deal masuk vs closing',icon:'trend',span:3,labels:['Jun','Jul','Agu','Sep','Okt','Nov'],series:[['Deal masuk',[14,19,17,24,21,25]],['Closing',[3,4,6,5,7,8]]],hi:5,unit:' deal'},
  {type:'table',title:'Deal terbesar',icon:'table',span:3,cols:['#','Perusahaan','Tahap','Nilai','Pemilik','Status'],num:[3],rows:[
-  ['1','PT Arunika Data','Negosiasi','Rp420 jt','Sari','Berjalan'],['2','Koperasi Tani Makmur','Proposal','Rp310 jt','Bima','Berjalan'],['3','Klinik Sehat Bersama','Closing','Rp185 jt','Sari','Menang'],['4','CV Laut Biru','Kualifikasi','Rp120 jt','Raka','Ditunda']],
-  q:"SELECT company, stage, value, owner, status\nFROM sales ORDER BY value DESC LIMIT 5;"}
+  ['1','PT Arunika Data','Negosiasi','Rp420 jt','Sari','Berjalan'],['2','Koperasi Tani Makmur','Proposal','Rp310 jt','Bima','Berjalan'],['3','Klinik Sehat Bersama','Closing','Rp185 jt','Sari','Menang'],['4','CV Laut Biru','Kualifikasi','Rp120 jt','Raka','Ditunda']]}
 ]}
 ];
 
@@ -338,7 +317,7 @@ function body(w,i){const st=ST[i];
    return lg+`<svg class="ch" data-w="${i}" role="img" aria-label="${esc(w.title)}"></svg>`;}
  }}
 function seg(w,i){return `<div class="seg" role="group" aria-label="Periode">${w.segs.map((s,k)=>`<button type="button" data-seg="${k}" data-w="${i}" aria-pressed="${ST[i].seg===k}">${s}</button>`).join('')}</div>`;}
-function head(w){return `<header><span class="ti">${IC[w.icon]||IC.pie}${esc(w.title)}</span><button class="open" type="button" data-y="${w._i}" aria-label="Lihat ${esc(w.title)} di YAML">${ARROW}</button></header>`+
+function head(w){return `<header><span class="ti">${IC[w.icon]||IC.pie}${esc(w.title)}</span><button class="open" type="button" data-y="${w._i}" aria-label="Lihat data ${esc(w.title)}">${ARROW}</button></header>`+
  (w.caption?`<p class="cap">${esc(w.caption)}</p>`:'')+(w.value?`<div class="val"><b>${esc(w.value)}</b>${w.badge?`<span class="bdg">${esc(w.badge)}</span>`:''}${w.trend?`<span class="tr">↗ ${esc(w.trend)}</span>`:''}</div>`:'');}
 
 function card(w,i){const el=document.createElement('article');el.className='card'+(w.span===2?' w2':w.span===3?' w3':'')+(w.type==='table'?' tbl':'');el.dataset.i=i;el.dataset.t=w.title.toLowerCase();el.innerHTML=head(w)+`<div class="bd" style="display:contents">${body(w,i)}</div>`;return el;}
@@ -351,38 +330,46 @@ function render(){const g=$('#grid');ro.disconnect();g.innerHTML='';
  cur.widgets.forEach((w,i)=>{w._i=i;g.appendChild(card(w,i));});
  g.querySelectorAll('svg.ch').forEach(s=>{ro.observe(s);drawSvg(s);});
  filter();}
-function setMeta(t){$('#meta').innerHTML=`<span class="chip">${esc(cur.file)}</span><span class="chip"><span class="dot" style="background:${cur.draft?'var(--lime)':'#22c55e'}"></span>${esc(cur.srcLabel)}</span><span>${esc(t)}</span>`;}
+function setMeta(t){$('#meta').innerHTML=`<span class="chip">${cur.widgets.length} widget</span><span class="chip"><span class="dot"></span>Data contoh</span><span>${esc(t)}</span>`;}
 function go(id){cur=DASH.find(d=>d.id===id)||DASH[0];ST=cur.widgets.map(w=>({hi:w.hi??(w.type==='hbar'?null:w.data?w.data.length-1:null),seg:1}));
- $('#title').textContent=cur.title;setMeta(cur.draft?'Draf · belum dipublikasikan':'Diperbarui 2 menit lalu');
- $('#nav').innerHTML=DASH.map(d=>`<a href="#${d.id}" ${d===cur?'aria-current="page"':''}>${IC[d.nav]}${esc(d.title)}${d.draft?'<span class="tag">Draf</span>':''}</a>`).join('');
- $('#q').value='';render();if(!$('#drawer').hidden)yamlOpen();}
+ $('#title').textContent=cur.title;setMeta('Diperbarui 2 menit lalu');
+ $('#nav').innerHTML=DASH.map(d=>`<a href="#${d.id}" ${d===cur?'aria-current="page"':''}>${IC[d.nav]}${esc(d.title)}</a>`).join('');
+ $('#q').value='';dataClose(true);render();}
 function filter(){const q=$('#q').value.trim().toLowerCase();let n=0;document.querySelectorAll('#grid .card').forEach(c=>{const ok=!q||c.dataset.t.includes(q);c.hidden=!ok;n+=ok;});
  let e=$('#grid .empty');if(!n){if(!e){e=document.createElement('p');e.className='empty';$('#grid').appendChild(e);}e.textContent=`Tidak ada widget "${q}" di dashboard ini.`;}else if(e)e.remove();}
 
-function yamlText(d){const L=[];L.push({c:`# dashboards/${d.file}`},{t:`title: ${d.title}`},{t:`source: ${d.src}`},{t:`refresh: 5m`},{t:'widgets:'});
- let out=L.map(x=>x.c?`<span class="c">${esc(x.c)}</span>`:hl(x.t)).join('\n')+'\n';
- d.widgets.forEach((w,i)=>{let s=[`  - type: ${w.type}`,`    title: ${w.title}`];if(w.span)s.push(`    span: ${w.span}`);if(w.segs)s.push(`    periode: [${w.segs.join(', ')}]`);if(w.style)s.push(`    style: ${w.style}`);s.push('    query: |');w.q.split('\n').forEach(l=>s.push('      '+l));
-  out+=`<div class="blk" id="y${i}">${s.map(hl).join('\n')}</div>`;});return out;}
-function hl(l){return esc(l).replace(/^(\s*-?\s*)([a-z_]+):/,'$1<span class="k">$2</span>:');}
-function yamlPlain(d){return $('#yaml').textContent;}
-function yamlOpen(focus){$('#yFile').textContent=cur.file;$('#yaml').innerHTML=yamlText(cur);$('#drawer').hidden=false;$('#shade').hidden=false;
- if(focus!=null){const b=$('#y'+focus);b.classList.add('on');b.scrollIntoView({block:'center'});}else $('#yaml').scrollTop=0;$('#close').focus();}
-function yamlClose(){$('#drawer').hidden=true;$('#shade').hidden=true;$('#yamlBtn').focus();}
+function dataOf(w,i){const st=ST[i],f=v=>fmt(w,v);
+ switch(w.type){
+  case 'bar':case 'area':return [['Periode','Nilai'],w.data.map((v,k)=>[w.labels[k],f(v)])];
+  case 'group':return [['Periode',...w.names],w.data.map((v,k)=>[w.labels[k],...v.map(f)])];
+  case 'line':return [['Periode',...w.series.map(s=>s[0])],w.labels.map((l,k)=>[l,...w.series.map(s=>f(s[1][k]))])];
+  case 'hbar':return [['Label','Nilai','Target'],w.rows.map(([l,v,t])=>[l,f(v),f(t)])];
+  case 'donut':return [['Bagian',`Porsi (${w.segs[st.seg]})`],w.sets[st.seg].map(([n,v])=>[n,v+'%'])];
+  case 'progress':return [['Kategori',`Capaian (${w.segs[st.seg]})`,'Keterangan'],w.sets[st.seg].map(([n,p,m])=>[n,p+'%',m])];
+  case 'tree':return [['Kategori','Porsi','Perubahan'],w.tiles];
+  case 'heat':return [['Jam',...w.cols],w.data.map((r,k)=>[w.rows[k],...r.map(String)])];
+  default:return [w.cols,w.rows];}}
+let openI=null;
+function dataOpen(i){const w=cur.widgets[i];const [cols,rows]=dataOf(w,i);openI=i;
+ $('#dTitle').textContent=w.title;
+ $('#dt').innerHTML=`<table><thead><tr>${cols.map((c,k)=>`<th class="${k?'n':''}">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,k)=>`<td class="${k?'n':''}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+ $('#drawer').hidden=false;$('#shade').hidden=false;$('#close').focus();}
+function dataClose(silent){const was=openI;$('#drawer').hidden=true;$('#shade').hidden=true;openI=null;if(!silent&&was!=null){const b=$(`#grid .card[data-i="${was}"] .open`);if(b)b.focus();}}
 
 $('#grid').addEventListener('click',e=>{const sb=e.target.closest('[data-seg]');if(sb){ST[+sb.dataset.w].seg=+sb.dataset.seg;rebody(+sb.dataset.w);return;}
- const y=e.target.closest('[data-y]');if(y){yamlOpen(+y.dataset.y);return;}
+ const y=e.target.closest('[data-y]');if(y){dataOpen(+y.dataset.y);return;}
  const b=e.target.closest('[data-i]');const svg=e.target.closest('svg.ch');if(b&&svg){const i=+svg.dataset.w;ST[i].hi=+b.dataset.i;drawSvg(svg);}});
 $('#q').addEventListener('input',filter);
-$('#yamlBtn').addEventListener('click',()=>yamlOpen());
-$('#close').addEventListener('click',yamlClose);$('#shade').addEventListener('click',yamlClose);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)yamlClose();});
-$('#copy').addEventListener('click',async()=>{const b=$('#copy');try{await navigator.clipboard.writeText(yamlPlain());b.textContent='Tersalin';}catch(_){b.textContent='Gagal menyalin';}setTimeout(()=>b.textContent='Salin',1600);});
+$('#close').addEventListener('click',()=>dataClose());$('#shade').addEventListener('click',()=>dataClose());
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)dataClose();});
+$('#copy').addEventListener('click',async()=>{const b=$('#copy');const [c,r]=dataOf(cur.widgets[openI],openI);const tsv=[c,...r].map(x=>x.join('\t')).join('\n');try{await navigator.clipboard.writeText(tsv);b.textContent='Tersalin';}catch(_){b.textContent='Gagal menyalin';}setTimeout(()=>b.textContent='Salin',1600);});
 $('#refresh').addEventListener('click',()=>{const j=v=>Math.round(v*(0.96+Math.random()*.08)*10)/10;
  cur.widgets.forEach(w=>{if(w.data&&w.type!=='heat')w.data=w.data.map(v=>Array.isArray(v)?v.map(x=>Math.round(j(x))):j(v));if(w.series)w.series=w.series.map(([n,d])=>[n,d.map(j)]);if(w.rows&&w.type==='hbar')w.rows=w.rows.map(([l,v,t])=>[l,Math.min(t,Math.round(j(v))),t]);});
- render();setMeta(`Diperbarui baru saja · query ${80+Math.round(Math.random()*90)} ms`);});
+ render();setMeta('Diperbarui baru saja');});
 addEventListener('hashchange',()=>go(location.hash.slice(1)));
 go(location.hash.slice(1));
 }
 </script>
+
 </body>
 </html>
