@@ -38,6 +38,20 @@ svg{display:block}
 .nav[aria-current=page]{background:var(--hover);color:var(--ink)}
 .nav .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app-name{font-weight:500;color:var(--ink)}
+.trow{position:relative;display:flex;align-items:center}
+.trow>.nav{flex:1;min-width:0}
+.tacts{display:none;position:absolute;right:4px;top:50%;transform:translateY(-50%);gap:2px;background:var(--hover);padding-left:4px}
+.trow:hover .tacts,.trow:focus-within .tacts{display:flex}
+.trow:hover>.nav{background:var(--hover)}
+.tacts button{width:26px;height:26px;display:grid;place-items:center;color:var(--muted)}
+.tacts button:hover{background:var(--line);color:var(--ink)}
+.tinput{width:100%;height:34px;border:1px solid var(--ink);background:var(--bg);padding:0 8px;font-size:16px;border-radius:0}
+.tconfirm{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px;background:var(--hover);font-size:12px;color:var(--ink)}
+.tconfirm span{flex:1 1 100%}
+.tbtn{height:28px;padding:0 10px;border:1px solid var(--line);background:var(--bg);font-size:12px;font-weight:500}
+.tbtn.danger{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+a.none{display:block;color:var(--muted)}a.none:hover{color:var(--ink)}
+@media (hover:none){.tacts{display:flex;position:static;transform:none;background:none}.trow:hover>.nav{background:none}}
 .kids{margin-left:15px;display:flex;flex-direction:column}
 .kids .nav{border-left:1px solid var(--line);padding-left:14px}
 .kids .nav[aria-current=page]{border-left-color:var(--ink)}
@@ -447,12 +461,13 @@ const isNum=v=>v!==null&&v!==''&&Number.isFinite(Number(v));
 L.state={dashboards:[],conns:[],dash:null,chat:null,view:'home'};
 L.boot=async(h)=>{LIVE=true;
  for(const id of ['tree','buildBtn','newApp','content','msgs','ask','closePanel']){const el=document.getElementById(id);el.replaceWith(el.cloneNode(true));}
- $('#newApp .lb').textContent='Dashboard baru';
+ $('#newApp .lb').textContent='App baru';
  $('.acct small').textContent='Mode live';
  if(!h.ready)return L.setup(h);
  $('#buildBtn').addEventListener('click',()=>L.openPanel());
  $('#closePanel').addEventListener('click',()=>L.closePanel());
- $('#newApp').addEventListener('click',()=>{closeDrawer();location.hash='#baru';});
+ $('#newApp').addEventListener('click',()=>{L.ui={edit:{kind:'new-app'},confirm:null};L.renderTree();});
+ $('#tree').addEventListener('click',L.treeClick);$('#tree').addEventListener('keydown',L.treeKey);$('#tree').addEventListener('focusout',e=>{const inp=e.target.closest('.tinput');if(inp&&L.ui.edit)setTimeout(()=>{if(L.ui.edit&&document.activeElement!==inp)L.saveEdit(inp);},120);});
  $('#ask').addEventListener('submit',L.send);
  $('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#ask').requestSubmit();}});
  $('#msgs').addEventListener('click',e=>{const s=e.target.closest('[data-sug]');if(s){$('#prompt').value=s.dataset.sug;$('#prompt').focus();}});
@@ -466,34 +481,67 @@ L.setup=h=>{$('#tree').innerHTML='';$('#topLeft').innerHTML='<span class="appt">
  <div class="clist">${row('DASHY_DATABASE_URL',h.env.DASHY_DATABASE_URL,'Database Postgres milik Dashy untuk menyimpan koneksi dan dashboard.')}${row('DASHY_SECRET',h.env.DASHY_SECRET,'Kunci acak untuk mengenkripsi password database.')}${row('ANTHROPIC_API_KEY',h.env.ANTHROPIC_API_KEY,'API key Claude dari console.anthropic.com.')}</div>
  ${h.storage_error?`<p class="note">Penyimpanan belum bisa dipakai: ${esc(h.storage_error)}</p>`:''}`;};
 
-L.refresh=async()=>{const [d,c]=await Promise.all([api('dashboards'),api('connections')]);L.state.dashboards=d.dashboards;L.state.conns=c.connections;L.renderTree();};
-L.renderTree=()=>{const cur=L.state.dash?.id;$('#tree').innerHTML=`<div class="crumb" style="padding:6px 8px;font-size:12px;color:var(--muted);font-weight:400">Dashboard kamu</div>`+
- (L.state.dashboards.length?L.state.dashboards.map(d=>`<a class="nav" href="#d/${d.id}" ${cur===d.id?'aria-current="page"':''}><span class="lb">${esc(d.title)}</span></a>`).join(''):`<div class="none" style="border:0;padding:4px 8px">Belum ada dashboard.</div>`);
+L.open={};L.ui={edit:null,confirm:null};
+L.refresh=async()=>{const [d,c]=await Promise.all([api('dashboards'),api('connections')]);L.state.apps=d.apps||[];L.state.dashboards=d.dashboards;L.state.conns=c.connections;L.renderTree();};
+const IC_PLUS='<svg class="ic" viewBox="0 0 16 16" style="width:14px;height:14px"><path d="M8 3v10M3 8h10"/></svg>',IC_PEN='<svg class="ic" viewBox="0 0 16 16" style="width:14px;height:14px"><path d="M11 2.5l2.5 2.5L6 12.5 3 13l.5-3z"/></svg>',IC_BIN='<svg class="ic" viewBox="0 0 16 16" style="width:14px;height:14px"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9"/></svg>';
+L.renderTree=()=>{const cur=L.state.dash?.id,u=L.ui;const input=(kind,id,val)=>`<div class="trow"><input class="tinput" data-kind="${kind}" data-id="${id||''}" value="${esc(val||'')}" placeholder="${kind==='new-app'?'Nama app, mis. Bonus-App':'Nama'}" aria-label="Nama"></div>`;
+ const confirm=(kind,id,name)=>`<div class="tconfirm" role="alert"><span>Hapus “${esc(name)}”${kind==='app'?' dan semua dashboard-nya':''}?</span><button type="button" class="tbtn danger" data-act="yes" data-kind="${kind}" data-id="${id}">Hapus</button><button type="button" class="tbtn" data-act="no">Batal</button></div>`;
+ let h=u.edit?.kind==='new-app'?input('new-app'):'';
+ for(const a of L.state.apps){const open=L.open[a.id]!==false;const ds=L.state.dashboards.filter(d=>d.app_id===a.id);
+  if(u.confirm?.kind==='app'&&u.confirm.id===a.id)h+=confirm('app',a.id,a.name);
+  else if(u.edit?.kind==='app'&&u.edit.id===a.id)h+=input('app',a.id,a.name);
+  else h+=`<div class="trow"><button class="nav" type="button" data-toggle="${a.id}" aria-expanded="${open}"><svg class="ic" viewBox="0 0 16 16"><path d="${open?'M4.5 6.5L8 10l3.5-3.5':'M6.5 4.5L10 8l-3.5 3.5'}"/></svg><span class="lb app-name">${esc(a.name)}</span></button><span class="tacts"><button type="button" data-act="dash-new" data-id="${a.id}" title="Dashboard baru di app ini" aria-label="Dashboard baru di ${esc(a.name)}">${IC_PLUS}</button><button type="button" data-act="app-rename" data-id="${a.id}" title="Ganti nama" aria-label="Ganti nama ${esc(a.name)}">${IC_PEN}</button><button type="button" data-act="app-del" data-id="${a.id}" title="Hapus app" aria-label="Hapus ${esc(a.name)}">${IC_BIN}</button></span></div>`;
+  if(!open)continue;h+='<div class="kids">';
+  for(const d of ds){if(u.confirm?.kind==='dash'&&u.confirm.id===d.id)h+=confirm('dash',d.id,d.title);else if(u.edit?.kind==='dash'&&u.edit.id===d.id)h+=input('dash',d.id,d.title);
+   else h+=`<div class="trow"><a class="nav" href="#d/${d.id}" ${cur===d.id?'aria-current="page"':''}><span class="lb">${esc(d.title)}</span></a><span class="tacts"><button type="button" data-act="dash-rename" data-id="${d.id}" title="Ganti nama" aria-label="Ganti nama ${esc(d.title)}">${IC_PEN}</button><button type="button" data-act="dash-del" data-id="${d.id}" title="Hapus dashboard" aria-label="Hapus ${esc(d.title)}">${IC_BIN}</button></span></div>`;}
+  if(!ds.length)h+=`<a class="none" href="#baru/${a.id}" style="text-decoration:none">+ Buat dashboard pertama</a>`;h+='</div>';}
+ if(!L.state.apps.length&&!u.edit)h+=`<div class="none" style="border:0;padding:4px 8px">Belum ada app. Klik App baru.</div>`;
+ $('#tree').innerHTML=h;const inp=$('#tree .tinput');if(inp){inp.focus();inp.select();}
  $('#navConn').toggleAttribute('aria-current',L.state.view==='conn');};
+L.saveEdit=async inp=>{const v=inp.value.trim(),{kind,id}=inp.dataset;L.ui.edit=null;if(!v){L.renderTree();return;}
+ try{if(kind==='new-app'){const r=await api('apps',{method:'POST',body:JSON.stringify({name:v})});await L.refresh();location.hash='#baru/'+r.app.id;return;}
+  if(kind==='app')await api('apps?id='+id,{method:'PUT',body:JSON.stringify({name:v})});
+  if(kind==='dash')await api('dashboards?id='+id,{method:'PATCH',body:JSON.stringify({title:v})});
+  await L.refresh();if(kind!=='app'||L.state.view==='dash'){if(L.state.dash)L.state.dash=null;}await L.route();}catch(e){toast(e.message);L.renderTree();}};
+L.treeClick=async e=>{const t=e.target.closest('[data-toggle]');if(t){L.open[t.dataset.toggle]=L.open[t.dataset.toggle]===false;L.renderTree();return;}
+ const b=e.target.closest('[data-act]');if(!b)return;e.preventDefault();const id=b.dataset.id,act=b.dataset.act;
+ if(act==='dash-new'){L.open[id]=true;closeDrawer();location.hash='#baru/'+id;return;}
+ if(act==='app-rename'){L.ui={edit:{kind:'app',id},confirm:null};return L.renderTree();}
+ if(act==='dash-rename'){L.ui={edit:{kind:'dash',id},confirm:null};return L.renderTree();}
+ if(act==='app-del'){L.ui={edit:null,confirm:{kind:'app',id}};return L.renderTree();}
+ if(act==='dash-del'){L.ui={edit:null,confirm:{kind:'dash',id}};return L.renderTree();}
+ if(act==='no'){L.ui.confirm=null;return L.renderTree();}
+ if(act==='yes'){b.disabled=true;const kind=b.dataset.kind;try{
+   const gone=kind==='app'?L.state.dashboards.filter(d=>d.app_id===id).map(d=>d.id):[id];
+   await api((kind==='app'?'apps':'dashboards')+'?id='+id,{method:'DELETE'});L.ui.confirm=null;
+   const wasOpen=L.state.dash&&gone.includes(L.state.dash.id);await L.refresh();toast(kind==='app'?'App dihapus':'Dashboard dihapus');
+   if(wasOpen){L.state.dash=null;if(location.hash)location.hash='';else L.route();}}catch(err){toast(err.message);L.ui.confirm=null;L.renderTree();}}};
+L.treeKey=e=>{const inp=e.target.closest('.tinput');if(!inp)return;if(e.key==='Enter'){e.preventDefault();L.saveEdit(inp);}if(e.key==='Escape'){e.stopPropagation();L.ui.edit=null;L.renderTree();}};
 
 L.route=async()=>{const h=location.hash.slice(1);closeDrawer();
  try{
  if(h==='koneksi'){L.state.view='conn';L.state.dash=null;L.renderTree();L.top('Koneksi data',[]);return L.renderConn();}
- if(h==='baru'){L.state.view='new';L.state.dash=null;L.state.chat=null;L.renderTree();L.top('Dashboard baru',L.state.conns);L.renderNew();return L.openPanel(true);}
+ if(h==='baru'||h.startsWith('baru/')){let app=h.slice(5)||L.state.apps[0]?.id;if(!app){L.ui={edit:{kind:'new-app'},confirm:null};L.state.view='home';L.renderTree();L.top('Dashy',L.state.conns);return L.renderEmpty();}
+  L.state.newApp=app;L.state.view='new';L.state.dash=null;L.state.chat=null;L.open[app]=true;L.renderTree();L.top(L.state.apps.find(a=>a.id===app)?.name||'Dashboard baru',L.state.conns);L.renderNew();return L.openPanel(true);}
  let id=h.startsWith('d/')?h.slice(2):null;if(!id&&L.state.dashboards[0])id=L.state.dashboards[0].id;
  if(!id){L.state.view='home';L.state.dash=null;L.renderTree();L.top('Dashy',L.state.conns);return L.renderEmpty();}
  const r=await api('dashboards?id='+encodeURIComponent(id));L.state.view='dash';
  const switched=L.state.dash?.id!==id;L.state.dash=r.dashboard;if(switched){L.state.chat=r.chat_id;L.resetChat();}L.renderTree();
  const used=new Set();r.dashboard.spec.sections.forEach(s=>s.widgets.forEach(w=>used.add(w.connection_id)));
- L.top(r.dashboard.title,L.state.conns.filter(c=>used.has(c.id)));L.renderDash();
+ L.open[r.dashboard.app_id]=L.open[r.dashboard.app_id]??true;L.top(r.dashboard.app_name||r.dashboard.title,L.state.conns.filter(c=>used.has(c.id)));L.renderTree();L.renderDash();
  }catch(e){$('#content').innerHTML=`<div class="head"><div><h1>Tidak bisa dimuat</h1><p class="desc">${esc(e.message)}</p></div></div>`;}};
 
 L.top=(title,conns)=>{const chips=conns.map(c=>`<span class="chip">${DB}${esc(c.name)}</span>`).join('')+`<a class="chip ghost" href="#koneksi"><svg class="ic" viewBox="0 0 16 16" style="width:14px;height:14px"><path d="M8 3v10M3 8h10"/></svg>Tambah sumber data</a>`;
  $('#topLeft').innerHTML=`<span class="appt">${esc(title)}</span>${L.state.view==='conn'?'':chips}`;$('#mTitle').textContent=title;$('#mChips').innerHTML=L.state.view==='conn'?'':chips;$('#mChips').hidden=L.state.view==='conn';
  $('#ctx').textContent=L.state.conns.map(c=>c.name).join(' · ')||'Belum ada sumber data';$('#buildBtn').hidden=L.state.view==='conn'||!$('#panel').hidden;};
 
-L.renderEmpty=()=>{const has=L.state.conns.length;$('#content').innerHTML=`<div class="head"><div><h1>${has?'Buat dashboard pertama':'Sambungkan data dulu'}</h1><p class="desc">${has?'Ceritakan dashboard yang kamu mau. Claude akan melihat tabel kamu, menulis query baca, dan menyusun kartunya.':'Dashy membaca database kamu (read-only) untuk membuat dashboard. Tambahkan koneksi pertama dari halaman Koneksi data.'}</p></div></div>
- <div><a class="btn dark" href="${has?'#baru':'#koneksi'}" style="text-decoration:none">${has?'Buat dashboard':'Buka Koneksi data'}</a></div>`;};
+L.renderEmpty=()=>{const has=L.state.conns.length;$('#content').innerHTML=`<div class="head"><div><h1>${has?(L.state.apps.length?'Buat dashboard pertama':'Buat app pertama'):'Sambungkan data dulu'}</h1><p class="desc">${has?'Ceritakan dashboard yang kamu mau. Claude akan melihat tabel kamu, menulis query baca, dan menyusun kartunya.':'Dashy membaca database kamu (read-only) untuk membuat dashboard. Tambahkan koneksi pertama dari halaman Koneksi data.'}</p></div></div>
+ <div><a class="btn dark" href="${has?'#baru':'#koneksi'}" style="text-decoration:none">${has?(L.state.apps.length?'Buat dashboard':'Buat app'):'Buka Koneksi data'}</a></div>`;};
 L.renderNew=()=>{$('#content').innerHTML=`<div class="head"><div><h1>Dashboard baru</h1><p class="desc">${L.state.conns.length?'Tulis di panel Build apa yang mau kamu lihat, misalnya “pendapatan per bulan dan pelanggan teratas”. Dashboard muncul di sini setelah Claude menyimpannya.':'Belum ada sumber data. Tambahkan koneksi dulu di halaman Koneksi data.'}</p></div></div>`;};
 
 /* ---- dashboard rendering ---- */
 L.renderDash=()=>{const d=L.state.dash;charts.length=0;ro.disconnect();
- let html=`<div class="head"><div><h1>${esc(d.title)}</h1><p class="desc">${esc(d.description||'')}</p><p class="note" style="margin:6px 0 0">Versi ${d.version||1} · diperbarui ${esc(new Date(d.updated_at).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</p></div><div class="acts">${d.version>1?'<button class="btn" type="button" data-act="undo">Kembalikan versi sebelumnya</button>':''}<button class="btn" type="button" data-act="reload">Muat ulang</button><button class="btn" type="button" data-act="delete">Hapus</button><button class="btn dark mbuild" type="button" id="mBuild" hidden>Build dengan AI</button></div></div>`;
+ let html=`<div class="head"><div><h1>${esc(d.title)}</h1><p class="desc">${esc(d.description||'')}</p><p class="note" style="margin:6px 0 0">Versi ${d.version||1} · diperbarui ${esc(new Date(d.updated_at).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</p></div><div class="acts">${d.version>1?'<button class="btn" type="button" data-act="undo">Kembalikan versi sebelumnya</button>':''}<button class="btn" type="button" data-act="reload">Muat ulang</button><button class="btn dark mbuild" type="button" id="mBuild" hidden>Build dengan AI</button></div></div>`;
  d.spec.sections.forEach((s,si)=>{html+=`<div class="section"><b>${esc(s.title)}</b><span>${esc(s.note||'')}</span></div>`;
   const kpis=s.widgets.map((w,wi)=>[w,wi]).filter(([w])=>w.type==='kpi'),rest=s.widgets.map((w,wi)=>[w,wi]).filter(([w])=>w.type!=='kpi');
   if(kpis.length)html+=`<div class="kpis">${kpis.map(([w,wi])=>`<div class="kpi" data-w="${si}.${wi}"><span class="l">${esc(w.title)}</span><span class="v">…</span><span class="s">${esc(w.subtitle||'')}</span></div>`).join('')}</div>`;
@@ -569,7 +617,7 @@ L.busy=false;
 L.send=async e=>{e.preventDefault();const t=$('#prompt').value.trim();if(!t||L.busy)return;L.busy=true;$('#prompt').value='';const m=$('#msgs');
  m.querySelectorAll('.sug').forEach(x=>x.remove());m.insertAdjacentHTML('beforeend',`<div class="me">${esc(t)}</div>`);
  const act=document.createElement('span');act.className='bts';act.textContent='Membaca permintaan…';m.appendChild(act);m.scrollTop=m.scrollHeight;let steps=0,saved=null;
- try{const r=await fetch('api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t,chat_id:L.state.chat,dashboard_id:L.state.dash?.id||null})});
+ try{const r=await fetch('api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t,chat_id:L.state.chat,dashboard_id:L.state.dash?.id||null,app_id:L.state.dash?.app_id||L.state.newApp||null})});
   if(!r.ok){let j=null;try{j=await r.json();}catch(_){}throw new Error(j?.error||'HTTP '+r.status);}
   const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
   for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(!line.trim())continue;const ev=JSON.parse(line);

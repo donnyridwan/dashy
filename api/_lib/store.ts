@@ -53,6 +53,16 @@ export async function init() {
         alter table dashy_connections add column if not exists suggestions jsonb;
         alter table dashy_connections add column if not exists suggested_at timestamptz;
         alter table dashy_dashboards add column if not exists version int not null default 1;
+        create table if not exists dashy_apps (
+          id uuid primary key default gen_random_uuid(),
+          name text not null,
+          created_at timestamptz not null default now()
+        );
+        alter table dashy_dashboards add column if not exists app_id uuid references dashy_apps(id) on delete cascade;
+        insert into dashy_apps (name)
+          select 'Dashboard saya' where exists (select 1 from dashy_dashboards where app_id is null)
+                                    and not exists (select 1 from dashy_apps);
+        update dashy_dashboards set app_id = (select id from dashy_apps order by created_at limit 1) where app_id is null;
         create table if not exists dashy_dashboard_versions (
           id bigserial primary key,
           dashboard_id uuid not null references dashy_dashboards(id) on delete cascade,

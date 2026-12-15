@@ -158,6 +158,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // load or start the chat
     let chatId: string | null = isUuid(req.body?.chat_id) ? req.body.chat_id : null;
     let dashboardId: string | null = isUuid(req.body?.dashboard_id) ? req.body.dashboard_id : null;
+    const appId: string | null = isUuid(req.body?.app_id) ? req.body.app_id : null;
     let history: Anthropic.Beta.BetaMessageParam[] = [];
     if (chatId) {
       const r = await db().query("select messages, dashboard_id from dashy_chats where id = $1", [chatId]);
@@ -232,7 +233,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             );
             await db().query("update dashy_dashboards set title = $2, description = $3, spec = $4, version = version + 1, updated_at = now() where id = $1", [dashboardId, spec.title, spec.description, spec]);
           } else {
-            const r = await db().query("insert into dashy_dashboards (title, description, spec) values ($1, $2, $3) returning id", [spec.title, spec.description, spec]);
+            const app = appId ?? (await db().query("select id from dashy_apps order by created_at limit 1")).rows[0]?.id ?? (await db().query("insert into dashy_apps (name) values ('Dashboard saya') returning id")).rows[0].id;
+            const r = await db().query("insert into dashy_dashboards (title, description, spec, app_id) values ($1, $2, $3, $4) returning id", [spec.title, spec.description, spec, app]);
             dashboardId = r.rows[0].id as string;
             await db().query("update dashy_chats set dashboard_id = $2 where id = $1", [chatId, dashboardId]);
           }
