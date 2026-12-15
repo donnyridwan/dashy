@@ -112,3 +112,26 @@ export async function describeTable(cfg: ConnConfig, schema: string, table: stri
     return { columns: cols.rows, sample: sample.rows };
   });
 }
+
+/** Compact text overview of tables and columns (names and types only, no row data). */
+export async function schemaOverview(cfg: ConnConfig): Promise<string> {
+  return withClient(cfg, async (c) => {
+    const r = await c.query(
+      `select t.table_schema as schema, t.table_name as table,
+              coalesce((select c.reltuples::bigint from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                        where n.nspname = t.table_schema and c.relname = t.table_name), 0) as approx_rows,
+              (select string_agg(col.column_name || ' ' || col.data_type, ', ' order by col.ordinal_position)
+                 from (select * from information_schema.columns k
+                        where k.table_schema = t.table_schema and k.table_name = t.table_name
+                        order by k.ordinal_position limit 40) col) as columns
+         from information_schema.tables t
+        where not (t.table_schema = any($1))
+        order by approx_rows desc nulls last, 1, 2
+        limit 80`,
+      [HIDDEN_SCHEMAS],
+    );
+    return r.rows
+      .map((t) => `${t.schema}.${t.table} (~${Math.max(0, Number(t.approx_rows))} baris): ${t.columns ?? ""}`)
+      .join("\n");
+  });
+}

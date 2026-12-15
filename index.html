@@ -478,8 +478,7 @@ L.route=async()=>{const h=location.hash.slice(1);closeDrawer();
  let id=h.startsWith('d/')?h.slice(2):null;if(!id&&L.state.dashboards[0])id=L.state.dashboards[0].id;
  if(!id){L.state.view='home';L.state.dash=null;L.renderTree();L.top('Dashy',L.state.conns);return L.renderEmpty();}
  const r=await api('dashboards?id='+encodeURIComponent(id));L.state.view='dash';
- if(L.state.dash?.id!==id){L.state.chat=r.chat_id;L.resetChat();}
- L.state.dash=r.dashboard;L.renderTree();
+ const switched=L.state.dash?.id!==id;L.state.dash=r.dashboard;if(switched){L.state.chat=r.chat_id;L.resetChat();}L.renderTree();
  const used=new Set();r.dashboard.spec.sections.forEach(s=>s.widgets.forEach(w=>used.add(w.connection_id)));
  L.top(r.dashboard.title,L.state.conns.filter(c=>used.has(c.id)));L.renderDash();
  }catch(e){$('#content').innerHTML=`<div class="head"><div><h1>Tidak bisa dimuat</h1><p class="desc">${esc(e.message)}</p></div></div>`;}};
@@ -551,9 +550,18 @@ L.saveConn=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('[typ
  catch(err){$('#cmMsg').textContent=err.message;}finally{b.disabled=false;b.textContent='Uji & simpan';}};
 
 /* ---- build panel ---- */
-L.resetChat=()=>{const d=L.state.dash;$('#msgs').innerHTML=d?`<p>Kamu sedang mengubah <b style="font-weight:500">${esc(d.title)}</b>. Ceritakan apa yang mau ditambah, diganti, atau dihapus.</p>`+
- ['Tambahkan perbandingan dengan bulan lalu','Ganti grafik utama jadi per minggu','Tambahkan tabel 10 data teratas'].map(s=>`<button class="sug" type="button" data-sug="${esc(s)}"><span>${esc(s)}</span><b>Pakai →</b></button>`).join('')
- :`<p>${L.state.conns.length?'Ceritakan dashboard yang kamu mau. Aku akan melihat tabel kamu dulu, lalu menyusun kartunya.':'Belum ada sumber data. Tambahkan koneksi di halaman Koneksi data dulu.'}</p>`+(L.state.conns.length?['Lihat tabel apa saja yang ada dan sarankan dashboard','Buat dashboard pendapatan per bulan','Ringkasan pengguna baru 30 hari terakhir'].map(s=>`<button class="sug" type="button" data-sug="${esc(s)}"><span>${esc(s)}</span><b>Pakai →</b></button>`).join(''):'');};
+L.sugBtns=xs=>xs.map(x=>`<button class="sug" type="button" data-sug="${esc(x.prompt)}"><span>${esc(x.label)}</span><b>Pakai →</b></button>`).join('');
+L.resetChat=async()=>{const d=L.state.dash,m=$('#msgs');const token=(L.resetToken=(L.resetToken||0)+1);
+ if(!L.state.conns.length){m.innerHTML='<p>Belum ada sumber data. Tambahkan koneksi di halaman Koneksi data dulu.</p>';return;}
+ m.innerHTML=(d?`<p>Kamu sedang mengubah <b style="font-weight:500">${esc(d.title)}</b>. Ceritakan apa yang mau ditambah, diganti, atau dihapus.</p>`:'<p>Ceritakan dashboard yang kamu mau. Aku akan melihat tabel kamu dulu, lalu menyusun kartunya.</p>')+'<span class="bts" id="sugState">Menyiapkan saran dari database…</span>';
+ let used=null;if(d?.spec){used=new Set();d.spec.sections.forEach(s=>s.widgets.forEach(w=>used.add(w.connection_id)));}
+ try{const r=await api('suggest');if(token!==L.resetToken)return;
+  const conns=r.connections.filter(c=>!used||used.has(c.id));const key=d?'add':'new';
+  const picks=[];for(let k=0;k<4;k++)for(const c of conns)if(c[key][k]&&picks.length<4)picks.push({...c[key][k],from:c.name});
+  const st=$('#sugState');if(!st)return;
+  if(!picks.length){st.textContent='Belum ada saran untuk database ini. Tulis saja permintaanmu.';return;}
+  st.outerHTML=`<p class="note" style="margin:4px 0 0">Saran dari ${esc([...new Set(picks.map(p=>p.from))].join(', '))}</p>`+L.sugBtns(picks);
+ }catch(_){const st=$('#sugState');if(st)st.outerHTML=L.sugBtns((d?['Tambahkan perbandingan dengan bulan lalu','Tambahkan tabel 10 data teratas']:['Lihat tabel apa saja yang ada dan sarankan dashboard']).map(t=>({label:t,prompt:t})));}};
 L.openPanel=fresh=>{if(fresh){L.state.chat=null;L.resetChat();}else if(!$('#msgs').children.length)L.resetChat();$('#panel').hidden=false;$('#app').classList.add('chat');$('#buildBtn').hidden=true;$('#prompt').focus();};
 L.closePanel=()=>{$('#panel').hidden=true;$('#app').classList.remove('chat');$('#buildBtn').hidden=L.state.view==='conn';};
 L.busy=false;

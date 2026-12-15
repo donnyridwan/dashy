@@ -50,6 +50,8 @@ export async function init() {
           messages jsonb not null default '[]',
           updated_at timestamptz not null default now()
         );
+        alter table dashy_connections add column if not exists suggestions jsonb;
+        alter table dashy_connections add column if not exists suggested_at timestamptz;
         create table if not exists dashy_build_log (
           id bigserial primary key,
           at timestamptz not null default now()
