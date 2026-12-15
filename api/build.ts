@@ -27,7 +27,7 @@ Widget types and the shape their SQL must return:
 - line, bar: first column is the label on the x-axis (month, date, category), already sorted; each following numeric column is one series (at most 3), named as it should appear in the legend.
 - donut: two columns, label and value; at most 8 rows.
 - progress: label, value, and optionally target. Without target, value is read as a percentage 0-100.
-- table: any columns, at most 200 rows, already sorted; column names are shown as headers.
+- table: any columns, at most 200 rows, already sorted; column names are shown as headers. Set columns to give each numeric column its own format (a rupiah total is currency_idr, a rank or a count is number); format then only applies to columns you leave out. Keep tables compact: no rows that are mostly zero or that repeat the same label row after row. For a few categories over time use a line or bar chart, or a pivot table with one row per period and one column per category; leave out periods without data instead of padding them with zeros.
 format: currency_idr for rupiah amounts, percent for values already in 0-100, number otherwise.
 span: 2 makes a chart take the full row; use it for the main trend chart.
 target: optional reference line for line charts (for example a KPI target), otherwise null.
@@ -100,8 +100,18 @@ const tools: Anthropic.Beta.BetaTool[] = [
                     format: { type: "string", enum: [...FORMATS] },
                     span: { type: "integer", enum: [1, 2] },
                     target: { type: ["number", "null"] },
+                    columns: {
+                      type: "array",
+                      description: "Table widgets: format per numeric column. Empty for other widget types.",
+                      items: {
+                        type: "object",
+                        properties: { name: { type: "string" }, format: { type: "string", enum: [...FORMATS] } },
+                        required: ["name", "format"],
+                        additionalProperties: false,
+                      },
+                    },
                   },
-                  required: ["type", "title", "subtitle", "connection_id", "sql", "format", "span", "target"],
+                  required: ["type", "title", "subtitle", "connection_id", "sql", "format", "span", "target", "columns"],
                   additionalProperties: false,
                 },
               },

@@ -13,6 +13,7 @@ export type Widget = {
   format: (typeof FORMATS)[number];
   span: 1 | 2;
   target: number | null;
+  columns: { name: string; format: (typeof FORMATS)[number] }[];
 };
 
 export type Spec = { title: string; description: string; sections: { title: string; note: string; widgets: Widget[] }[] };
@@ -41,6 +42,10 @@ export function validateSpec(input: unknown, knownConnections: Set<string>): Spe
         format: FORMATS.includes(w.format) ? w.format : "number",
         span: w.span === 2 ? 2 : 1,
         target: typeof w.target === "number" && Number.isFinite(w.target) ? w.target : null,
+        columns: (Array.isArray(w.columns) ? w.columns : [])
+          .filter((c) => c && typeof c.name === "string")
+          .slice(0, 30)
+          .map((c) => ({ name: c.name.slice(0, 120), format: FORMATS.includes(c.format) ? c.format : "number" })),
       } satisfies Widget;
     });
     return { title: s.title.slice(0, 120), note: String(s.note || "").slice(0, 200), widgets };
