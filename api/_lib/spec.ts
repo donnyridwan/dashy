@@ -1,0 +1,49 @@
+// Dashboard spec: what Claude saves and what the page renders.
+import { HttpError } from "./store";
+
+export const WIDGET_TYPES = ["kpi", "line", "bar", "donut", "progress", "table"] as const;
+export const FORMATS = ["number", "currency_idr", "percent"] as const;
+
+export type Widget = {
+  type: (typeof WIDGET_TYPES)[number];
+  title: string;
+  subtitle: string;
+  connection_id: string;
+  sql: string;
+  format: (typeof FORMATS)[number];
+  span: 1 | 2;
+  target: number | null;
+};
+
+export type Spec = { title: string; description: string; sections: { title: string; note: string; widgets: Widget[] }[] };
+
+/** Row limits per widget type when fetching data. */
+export const LIMITS: Record<Widget["type"], number> = { kpi: 1, line: 400, bar: 60, donut: 12, progress: 20, table: 200 };
+
+export function validateSpec(input: unknown, knownConnections: Set<string>): Spec {
+  const o = input as Partial<Spec>;
+  if (!o || typeof o.title !== "string" || !o.title.trim()) throw new HttpError(400, "title wajib diisi.");
+  if (!Array.isArray(o.sections) || !o.sections.length) throw new HttpError(400, "sections minimal satu.");
+  const sections = o.sections.map((s, si) => {
+    if (!s || typeof s.title !== "string") throw new HttpError(400, `sections[${si}].title wajib diisi.`);
+    if (!Array.isArray(s.widgets) || !s.widgets.length) throw new HttpError(400, `sections[${si}].widgets minimal satu.`);
+    const widgets = s.widgets.map((w, wi) => {
+      const at = `sections[${si}].widgets[${wi}]`;
+      if (!WIDGET_TYPES.includes(w?.type)) throw new HttpError(400, `${at}.type harus salah satu dari ${WIDGET_TYPES.join(", ")}.`);
+      if (!knownConnections.has(w.connection_id)) throw new HttpError(400, `${at}.connection_id tidak dikenal.`);
+      if (typeof w.sql !== "string" || !w.sql.trim()) throw new HttpError(400, `${at}.sql wajib diisi.`);
+      return {
+        type: w.type,
+        title: String(w.title || "").slice(0, 120),
+        subtitle: String(w.subtitle || "").slice(0, 200),
+        connection_id: w.connection_id,
+        sql: w.sql.trim(),
+        format: FORMATS.includes(w.format) ? w.format : "number",
+        span: w.span === 2 ? 2 : 1,
+        target: typeof w.target === "number" && Number.isFinite(w.target) ? w.target : null,
+      } satisfies Widget;
+    });
+    return { title: s.title.slice(0, 120), note: String(s.note || "").slice(0, 200), widgets };
+  });
+  return { title: o.title.trim().slice(0, 120), description: String(o.description || "").slice(0, 400), sections };
+}

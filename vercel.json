@@ -1,0 +1,6 @@
+{
+  "functions": {
+    "api/build.ts": { "maxDuration": 300 },
+    "api/*.ts": { "maxDuration": 60 }
+  }
+}

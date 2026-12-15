@@ -180,6 +180,17 @@ td.serif{font:16px var(--serif)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--on-ink);padding:10px 16px;font-size:13px;z-index:50}
 .scrim{display:none}
 
+.modal{position:fixed;inset:0;background:#0007;z-index:60;display:grid;place-items:center;padding:16px}
+.mbox{background:var(--bg);border:1px solid var(--line);width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:24px;display:flex;flex-direction:column;gap:14px}
+.mhead{display:flex;justify-content:space-between;align-items:center}.mhead h2{font:400 26px/1.1 var(--serif);margin:0}
+.mbox label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500}
+.mbox input,.mbox select{height:44px;border:1px solid var(--grey);background:var(--bg);padding:0 12px;font-size:16px;font-weight:400;border-radius:0}
+.mbox .g2{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:12px}
+.mbox details{border:1px solid var(--line);padding:12px 14px;font-size:13px}.mbox summary{cursor:pointer;font-weight:500}
+.mbox pre{background:var(--side);border:1px solid var(--line);padding:10px;font-size:12px;overflow-x:auto;white-space:pre}
+.mbox .err{color:var(--ink);font-size:13px;margin:0;font-weight:500}.mbox .err:empty{display:none}
+.mfoot{display:flex;justify-content:flex-end}
+@media (max-width:600px){.mbox .g2{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1180px){.row{grid-template-columns:minmax(0,1fr)}.row.eq{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1100px){.app.chat .panel{position:fixed;right:0;top:0;bottom:0;z-index:30;box-shadow:-20px 0 40px #00000026}}
 @media (max-width:860px){
@@ -250,10 +261,33 @@ td.serif{font:16px var(--serif)}
   <div class="composer"><form id="ask"><label for="prompt" class="note" hidden>Pesan</label><textarea id="prompt" rows="2" placeholder="Minta Dashy membuat atau mengubah dashboard…"></textarea><div class="bot"><span id="ctx">Supabase · Neon</span><button class="send" type="submit" aria-label="Kirim"><svg class="ic" viewBox="0 0 16 16" style="width:14px;height:14px"><path d="M8 13V3M4 7l4-4 4 4"/></svg></button></div></form></div>
  </aside>
 </div>
+<div class="modal" id="connModal" hidden role="dialog" aria-modal="true" aria-labelledby="cmTitle">
+ <form class="mbox" id="connForm" autocomplete="off">
+  <div class="mhead"><h2 id="cmTitle">Hubungkan database</h2><button class="ibtn" type="button" id="cmClose" aria-label="Tutup" style="border:0"><svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+  <p class="desc" style="font-size:13px">Dashy hanya menjalankan query baca. <span id="cmHint"></span></p>
+  <input type="hidden" name="kind">
+  <label>Connection string<input name="url" placeholder="postgres://user:password@host:5432/database" spellcheck="false"></label>
+  <p class="note" style="margin:-6px 0 0">Tempel di sini untuk mengisi kolom di bawah otomatis, atau isi sendiri.</p>
+  <label>Nama<input name="name" placeholder="mis. Supabase · Bonus-App"></label>
+  <div class="g2"><label>Host<input name="host" required spellcheck="false"></label><label>Port<input name="port" inputmode="numeric" required></label></div>
+  <div class="g2"><label>Database<input name="database" required spellcheck="false"></label><label>User<input name="user" required spellcheck="false"></label></div>
+  <label>Password<input name="password" type="password" autocomplete="new-password"></label>
+  <label>SSL<select name="ssl"><option value="verify">Terenkripsi, cek sertifikat</option><option value="no-verify">Terenkripsi, tanpa cek sertifikat</option><option value="off">Mati</option></select></label>
+  <details><summary>Pakai user read-only (disarankan)</summary><p class="note">Jalankan sekali di database kamu sebagai admin, lalu sambungkan dengan user ini:</p><pre>create role dashy_reader login password 'ganti-password-ini';
+grant connect on database postgres to dashy_reader;
+grant usage on schema public to dashy_reader;
+grant select on all tables in schema public to dashy_reader;
+alter default privileges in schema public
+  grant select on tables to dashy_reader;</pre></details>
+  <p class="err" id="cmMsg" role="alert"></p>
+  <div class="mfoot"><button class="btn dark" type="submit">Uji &amp; simpan</button></div>
+ </form>
+</div>
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script>
 {
+let LIVE=false;const L={};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=(v,d=1)=>v.toLocaleString('id-ID',{maximumFractionDigits:d});
@@ -379,7 +413,7 @@ function renderChat(){const c=CHATS[cur.dash?.chat]||{intro:'Pilih sumber data, 
  (cur.dash?.chat==='kpi'?`<p>Aku sudah cek isi Neon. Belum ada yang kubuat.</p><h4>Isi Neon</h4><p>Neon berisi database aplikasi pelacak waktu dan tugas (Fokus). Datanya ada di fokus_items dalam bentuk JSON per jenis.</p><div class="mt"><div class="h"><span>Jenis</span><span>Jumlah</span><span>Isi</span></div><div><span>task</span><span>142</span><span>judul, status, tenggat</span></div><div><span>time_entry</span><span>388</span><span>durasi, proyek, orang</span></div><div><span>note</span><span>57</span><span>teks bebas</span></div></div>`:'')+
  `<p style="font-weight:500">Saran berikutnya</p>${c.sug.map(s=>`<button class="sug" type="button" data-sug="${esc(s)}"><span>${esc(s)}</span><b>Buat →</b></button>`).join('')}`;}
 function openPanel(prefill){$('#panel').hidden=false;$('#app').classList.add('chat');renderChat();renderTop();if(prefill)$('#prompt').value=prefill;$('#prompt').focus();}
-function closePanel(){$('#panel').hidden=true;$('#app').classList.remove('chat');renderTop();}
+function closePanel(){if(LIVE)return L.closePanel();$('#panel').hidden=true;$('#app').classList.remove('chat');renderTop();}
 function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2600);}
 function closeDrawer(){$('#app').classList.remove('drawer');}
 
@@ -396,10 +430,155 @@ $('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.p
 const share=async()=>{try{await navigator.clipboard.writeText(location.href);toast('Link disalin');}catch(_){toast('Salin link dari address bar');}};
 $('#shareBtn').addEventListener('click',share);$('#mShare').addEventListener('click',share);
 $('#menuBtn').addEventListener('click',()=>$('#app').classList.add('drawer'));$('#scrim').addEventListener('click',closeDrawer);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();if(!$('#panel').hidden)closePanel();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();if(!$('#connModal').hidden){$('#connModal').hidden=true;return;}if(!$('#panel').hidden)closePanel();}});
 matchMedia('(max-width:860px)').addEventListener('change',()=>{const b=$('#mBuild');if(b)b.hidden=!matchMedia('(max-width:860px)').matches;});
-addEventListener('hashchange',go);
-go();
+/* ================= LIVE MODE (Vercel + API) ================= */
+const api=async(path,opt={})=>{const r=await fetch('api/'+path,{headers:{'Content-Type':'application/json'},...opt});let j=null;try{j=await r.json();}catch(_){}if(!r.ok)throw new Error(j?.error||('HTTP '+r.status));return j;};
+const fmtv=(v,f)=>{const n=typeof v==='number'?v:Number(v);if(v===null||v===undefined||v==='')return '—';if(!Number.isFinite(n))return String(v);
+ if(f==='currency_idr'){const a=Math.abs(n),s=n<0?'(':'',e=n<0?')':'';return s+(a>=1e9?'Rp'+num(a/1e9)+' M':a>=1e6?'Rp'+num(a/1e6)+' jt':a>=1e3?'Rp'+num(a/1e3,0)+' rb':'Rp'+num(a,0))+e;}
+ if(f==='percent')return num(n)+'%';return Math.abs(n)>=1e6?num(n/1e6)+' jt':num(n,Math.abs(n)<10?2:1);};
+const niceMax=m=>{if(m<=0)return 1;const p=10**Math.floor(Math.log10(m)),r=m/p;return (r<=1?1:r<=2?2:r<=2.5?2.5:r<=4?4:r<=5?5:r<=6?6:r<=8?8:10)*p;};
+const ticksFor=(lo,hi)=>{const step=(hi-lo)/4;return [0,1,2,3,4].map(i=>lo+step*i);};
+const isNum=v=>v!==null&&v!==''&&Number.isFinite(Number(v));
+
+L.state={dashboards:[],conns:[],dash:null,chat:null,view:'home'};
+L.boot=async(h)=>{LIVE=true;
+ for(const id of ['tree','buildBtn','newApp','content','msgs','ask','closePanel']){const el=document.getElementById(id);el.replaceWith(el.cloneNode(true));}
+ $('#newApp .lb').textContent='Dashboard baru';
+ $('.acct small').textContent='Mode live';
+ if(!h.ready)return L.setup(h);
+ $('#buildBtn').addEventListener('click',()=>L.openPanel());
+ $('#closePanel').addEventListener('click',()=>L.closePanel());
+ $('#newApp').addEventListener('click',()=>{closeDrawer();location.hash='#baru';});
+ $('#ask').addEventListener('submit',L.send);
+ $('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#ask').requestSubmit();}});
+ $('#msgs').addEventListener('click',e=>{const s=e.target.closest('[data-sug]');if(s){$('#prompt').value=s.dataset.sug;$('#prompt').focus();}});
+ $('#content').addEventListener('click',L.contentClick);
+ addEventListener('hashchange',L.route);
+ await L.refresh();L.route();};
+
+L.setup=h=>{$('#tree').innerHTML='';$('#topLeft').innerHTML='<span class="appt">Setup Dashy</span>';$('#buildBtn').hidden=true;
+ const row=(k,ok,d)=>`<div class="it"><span class="st ${ok?'ok':'warn'}">${ok?'Terisi':'Belum'}</span><div><b style="font-weight:500">${k}</b><small>${d}</small></div></div>`;
+ $('#content').innerHTML=`<div class="head"><div><h1>Setup Dashy</h1><p class="desc">Server Dashy sudah jalan, tapi beberapa environment variable belum diisi di Vercel (Project → Settings → Environment Variables). Setelah diisi, redeploy lalu muat ulang halaman ini.</p></div></div>
+ <div class="clist">${row('DASHY_DATABASE_URL',h.env.DASHY_DATABASE_URL,'Database Postgres milik Dashy untuk menyimpan koneksi dan dashboard.')}${row('DASHY_SECRET',h.env.DASHY_SECRET,'Kunci acak untuk mengenkripsi password database.')}${row('ANTHROPIC_API_KEY',h.env.ANTHROPIC_API_KEY,'API key Claude dari console.anthropic.com.')}</div>
+ ${h.storage_error?`<p class="note">Penyimpanan belum bisa dipakai: ${esc(h.storage_error)}</p>`:''}`;};
+
+L.refresh=async()=>{const [d,c]=await Promise.all([api('dashboards'),api('connections')]);L.state.dashboards=d.dashboards;L.state.conns=c.connections;L.renderTree();};
+L.renderTree=()=>{const cur=L.state.dash?.id;$('#tree').innerHTML=`<div class="crumb" style="padding:6px 8px;font-size:12px;color:var(--muted);font-weight:400">Dashboard kamu</div>`+
+ (L.state.dashboards.length?L.state.dashboards.map(d=>`<a class="nav" href="#d/${d.id}" ${cur===d.id?'aria-current="page"':''}><span class="lb">${esc(d.title)}</span></a>`).join(''):`<div class="none" style="border:0;padding:4px 8px">Belum ada dashboard.</div>`);
+ $('#navConn').toggleAttribute('aria-current',L.state.view==='conn');};
+
+L.route=async()=>{const h=location.hash.slice(1);closeDrawer();
+ try{
+ if(h==='koneksi'){L.state.view='conn';L.state.dash=null;L.renderTree();L.top('Koneksi data',[]);return L.renderConn();}
+ if(h==='baru'){L.state.view='new';L.state.dash=null;L.state.chat=null;L.renderTree();L.top('Dashboard baru',L.state.conns);L.renderNew();return L.openPanel(true);}
+ let id=h.startsWith('d/')?h.slice(2):null;if(!id&&L.state.dashboards[0])id=L.state.dashboards[0].id;
+ if(!id){L.state.view='home';L.state.dash=null;L.renderTree();L.top('Dashy',L.state.conns);return L.renderEmpty();}
+ const r=await api('dashboards?id='+encodeURIComponent(id));L.state.view='dash';
+ if(L.state.dash?.id!==id){L.state.chat=r.chat_id;L.resetChat();}
+ L.state.dash=r.dashboard;L.renderTree();
+ const used=new Set();r.dashboard.spec.sections.forEach(s=>s.widgets.forEach(w=>used.add(w.connection_id)));
+ L.top(r.dashboard.title,L.state.conns.filter(c=>used.has(c.id)));L.renderDash();
+ }catch(e){$('#content').innerHTML=`<div class="head"><div><h1>Tidak bisa dimuat</h1><p class="desc">${esc(e.message)}</p></div></div>`;}};
+
+L.top=(title,conns)=>{const chips=conns.map(c=>`<span class="chip">${DB}${esc(c.name)}</span>`).join('')+`<a class="chip ghost" href="#koneksi"><svg class="ic" viewBox="0 0 16 16" style="width:14px;height:14px"><path d="M8 3v10M3 8h10"/></svg>Tambah sumber data</a>`;
+ $('#topLeft').innerHTML=`<span class="appt">${esc(title)}</span>${L.state.view==='conn'?'':chips}`;$('#mTitle').textContent=title;$('#mChips').innerHTML=L.state.view==='conn'?'':chips;$('#mChips').hidden=L.state.view==='conn';
+ $('#ctx').textContent=L.state.conns.map(c=>c.name).join(' · ')||'Belum ada sumber data';$('#buildBtn').hidden=L.state.view==='conn'||!$('#panel').hidden;};
+
+L.renderEmpty=()=>{const has=L.state.conns.length;$('#content').innerHTML=`<div class="head"><div><h1>${has?'Buat dashboard pertama':'Sambungkan data dulu'}</h1><p class="desc">${has?'Ceritakan dashboard yang kamu mau. Claude akan melihat tabel kamu, menulis query baca, dan menyusun kartunya.':'Dashy membaca database kamu (read-only) untuk membuat dashboard. Tambahkan koneksi pertama dari halaman Koneksi data.'}</p></div></div>
+ <div><a class="btn dark" href="${has?'#baru':'#koneksi'}" style="text-decoration:none">${has?'Buat dashboard':'Buka Koneksi data'}</a></div>`;};
+L.renderNew=()=>{$('#content').innerHTML=`<div class="head"><div><h1>Dashboard baru</h1><p class="desc">${L.state.conns.length?'Tulis di panel Build apa yang mau kamu lihat, misalnya “pendapatan per bulan dan pelanggan teratas”. Dashboard muncul di sini setelah Claude menyimpannya.':'Belum ada sumber data. Tambahkan koneksi dulu di halaman Koneksi data.'}</p></div></div>`;};
+
+/* ---- dashboard rendering ---- */
+L.renderDash=()=>{const d=L.state.dash;charts.length=0;ro.disconnect();
+ let html=`<div class="head"><div><h1>${esc(d.title)}</h1><p class="desc">${esc(d.description||'')}</p></div><div class="acts"><button class="btn" type="button" data-act="reload">Muat ulang</button><button class="btn" type="button" data-act="delete">Hapus</button><button class="btn dark mbuild" type="button" id="mBuild" hidden>Build dengan AI</button></div></div>`;
+ d.spec.sections.forEach((s,si)=>{html+=`<div class="section"><b>${esc(s.title)}</b><span>${esc(s.note||'')}</span></div>`;
+  const kpis=s.widgets.map((w,wi)=>[w,wi]).filter(([w])=>w.type==='kpi'),rest=s.widgets.map((w,wi)=>[w,wi]).filter(([w])=>w.type!=='kpi');
+  if(kpis.length)html+=`<div class="kpis">${kpis.map(([w,wi])=>`<div class="kpi" data-w="${si}.${wi}"><span class="l">${esc(w.title)}</span><span class="v">…</span><span class="s">${esc(w.subtitle||'')}</span></div>`).join('')}</div>`;
+  let row=[];const flush=()=>{if(row.length)html+=`<div class="row ${row.length===1?'one':'eq'}">${row.join('')}</div>`;row=[];};
+  for(const [w,wi] of rest){const card=`<div class="card" data-w="${si}.${wi}"><h3>${esc(w.title)}</h3><p class="sub">${esc(w.subtitle||'')}</p><div class="body"><p class="note" style="margin-top:12px">Memuat data…</p></div></div>`;
+   if(w.span===2||w.type==='table'){flush();row.push(card);flush();}else{row.push(card);if(row.length===2)flush();}}
+  flush();});
+ html+=`<p class="note">Data diambil langsung dari database kamu dengan query baca saja.</p>`;$('#content').innerHTML=html;
+ $('#mBuild').hidden=!matchMedia('(max-width:860px)').matches;
+ d.spec.sections.forEach((s,si)=>s.widgets.forEach((w,wi)=>L.loadWidget(si,wi,w)));};
+
+L.loadWidget=async(si,wi,w)=>{const el=$(`[data-w="${si}.${wi}"]`);if(!el)return;
+ try{const data=await api(`widget?d=${L.state.dash.id}&w=${si}.${wi}`);L.paint(el,w,data);}
+ catch(e){if(w.type==='kpi'){el.querySelector('.v').textContent='—';el.querySelector('.s').textContent='Query gagal: '+e.message;}else el.querySelector('.body').innerHTML=`<p class="note" style="margin-top:12px">Query gagal: ${esc(e.message)}</p>`;}};
+
+L.paint=(el,w,{columns,rows})=>{const body=el.querySelector('.body');
+ if(w.type==='kpi'){const r=rows[0]||{};el.querySelector('.v').textContent=fmtv(r[columns[0]],w.format);if(columns[1]&&r[columns[1]]!=null)el.querySelector('.s').textContent=String(r[columns[1]]);return;}
+ if(!rows.length){body.innerHTML='<p class="note" style="margin-top:12px">Query berjalan, tapi tidak ada baris untuk ditampilkan.</p>';return;}
+ const lab=c=>String(c??'—');
+ if(w.type==='table'){body.innerHTML=`<div class="tw" style="margin-top:12px"><table class="stack"><thead><tr>${columns.map(c=>`<th class="${isNum(rows[0][c])?'n':''}">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${columns.map(c=>`<td data-l="${esc(c)}" class="${isNum(r[c])?'n':''}">${esc(isNum(r[c])&&typeof r[c]!=='boolean'?fmtv(r[c],w.format):lab(r[c]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;return;}
+ if(w.type==='progress'){body.innerHTML=`<div class="bars">${rows.map(r=>{const v=Number(r[columns[1]]),t=columns[2]?Number(r[columns[2]]):null;const p=t?Math.max(0,Math.min(100,v/t*100)):Math.max(0,Math.min(100,v));return `<div><div class="t"><span>${esc(lab(r[columns[0]]))}</span><span>${t?`${num(p,0)}% · ${esc(fmtv(v,w.format))} dari ${esc(fmtv(t,w.format))}`:esc(fmtv(v,'percent'))}</span></div><div class="track"><i style="width:${p}%"></i></div></div>`;}).join('')}</div>`;return;}
+ if(w.type==='donut'){const items=rows.slice(0,8).map(r=>[lab(r[columns[0]]),Math.max(0,Number(r[columns[1]])||0)]);const tot=items.reduce((s,x)=>s+x[1],0)||1;const cols=['var(--ink)','var(--mid)','var(--light)','var(--grey)','h','var(--text)','var(--line)','h'];
+  body.innerHTML=`<div class="donut">${donut(items,cols)}<ul>${items.map(([n,v],i)=>`<li><i class="sw ${cols[i]==='h'?'h':''}" style="${cols[i]==='h'?'':`background:${cols[i]}`}"></i><span>${esc(n)}</span><b>${Math.round(v/tot*100)}%</b></li>`).join('')}</ul></div>`;return;}
+ const series=columns.slice(1).filter(c=>rows.some(r=>isNum(r[c]))).slice(0,3);const labels=rows.map(r=>{const v=r[columns[0]];return /^\d{4}-\d{2}-\d{2}T/.test(String(v))?new Date(v).toLocaleDateString('id-ID',{month:'short',year:'2-digit'}):lab(v);});
+ const vals=series.flatMap(c=>rows.map(r=>Number(r[c]))).filter(Number.isFinite).concat(w.target!=null?[w.target]:[]);const hi=niceMax(Math.max(...vals,0)),lo=Math.min(0,...vals);
+ const spec={t:w.type,labels,min:lo,max:hi,ticks:ticksFor(lo,hi),fmt:v=>fmtv(v,w.format),series:series.map((c,k)=>({name:c,data:rows.map(r=>isNum(r[c])?Number(r[c]):null),dash:k>0})),data:rows.map(r=>Number(r[series[0]])||0),target:w.target!=null?{v:w.target,label:'Target · '+fmtv(w.target,w.format)}:null,legend:series.map((c,k)=>[c,k?'#a3a3a3':''])};
+ const id='c'+(++uid);charts.push([id,spec]);
+ body.innerHTML=(w.type==='line'?lg([...series.map((c,k)=>[c,k?'dash':'']),...(spec.target?[['Target','dot']]:[])]):lg(spec.legend))+`<svg class="ch" id="${id}" role="img" aria-label="${esc(w.title)}"></svg>`;
+ const svg=document.getElementById(id);ro.observe(svg);draw(svg,spec);};
+
+L.contentClick=async e=>{const a=e.target.closest('[data-act]');if(e.target.closest('#mBuild'))return L.openPanel();if(!a)return;
+ if(a.dataset.act==='reload')return L.renderDash();
+ if(a.dataset.act==='delete'){if(a.dataset.sure!=='1'){a.dataset.sure='1';a.textContent='Yakin hapus?';setTimeout(()=>{a.dataset.sure='';a.textContent='Hapus';},3000);return;}
+  await api('dashboards?id='+L.state.dash.id,{method:'DELETE'});L.state.dash=null;await L.refresh();location.hash='';L.route();toast('Dashboard dihapus');}
+ if(a.dataset.act==='add-conn')return L.openConnForm(a.dataset.kind);
+ if(a.dataset.act==='del-conn'){if(a.dataset.sure!=='1'){a.dataset.sure='1';a.textContent='Yakin?';setTimeout(()=>{a.dataset.sure='';a.textContent='Hapus';},3000);return;}
+  await api('connections?id='+a.dataset.id,{method:'DELETE'});await L.refresh();L.renderConn();toast('Koneksi dihapus');}};
+
+/* ---- connections ---- */
+L.renderConn=()=>{const c=L.state.conns;const cat=[['postgres','Postgres','Database Postgres apa pun yang bisa diakses dari internet',1],['supabase','Supabase','Database Postgres di project Supabase',1],['neon','Neon','Database Postgres di project Neon',1],['mysql','MySQL','MySQL atau MariaDB',0],['bigquery','BigQuery','Gudang data Google',0],['csv','CSV / Excel','Unggah file sebagai tabel',0]];
+ $('#content').innerHTML=`<div class="head"><div><h1>Koneksi data</h1><p class="desc">Dashy hanya menjalankan query baca (read-only) ke database kamu. Password disimpan terenkripsi di server dan tidak pernah dikirim balik ke browser.</p></div></div>
+ <div class="section"><b>Koneksi kamu</b><span>${c.length} sumber</span></div>
+ ${c.length?`<div class="clist">${c.map(x=>`<div class="it">${DB}<div>${esc(x.name)}<small>${esc(x.kind)} · ${esc(x.summary.user)}@${esc(x.summary.host)} / ${esc(x.summary.database)}</small></div><button class="btn" type="button" data-act="del-conn" data-id="${x.id}">Hapus</button></div>`).join('')}</div>`:'<p class="note">Belum ada koneksi.</p>'}
+ <div class="section"><b>Tambah koneksi</b><span>Postgres, Supabase dan Neon sudah bisa dipakai.</span></div>
+ <div class="cgrid">${cat.map(([k,n,d,on])=>on?`<button class="conn" type="button" data-act="add-conn" data-kind="${k}" style="text-align:left;cursor:pointer;background:var(--bg)"><b>${n}</b><small>${d}</small><span class="st ok tag">Hubungkan</span></button>`:`<div class="conn"><b>${n}</b><small>${d}</small><span class="st mid tag">Segera</span></div>`).join('')}</div>`;};
+
+L.openConnForm=kind=>{const m=$('#connModal');m.hidden=false;const f=$('#connForm');f.reset();f.kind.value=kind;$('#cmTitle').textContent='Hubungkan '+({postgres:'Postgres',supabase:'Supabase',neon:'Neon'}[kind]);
+ $('#cmHint').textContent=kind==='supabase'?'Di Supabase, buka Connect lalu salin string Session pooler (alamat langsungnya hanya bisa IPv6). Sertifikat Supabase memakai CA sendiri, jadi koneksi tetap terenkripsi tanpa pengecekan sertifikat.':kind==='neon'?'Di Neon, buka Connect lalu salin connection string. Pilih user yang hanya bisa membaca kalau ada.':'Database harus bisa diakses dari internet. Koneksi diuji dulu sebelum disimpan.';
+ f.ssl.value=kind==='postgres'?'verify':'no-verify';f.port.value='5432';$('#cmMsg').textContent='';f.url.focus();};
+L.parseUrl=()=>{const f=$('#connForm');try{const u=new URL(f.url.value.trim().replace(/^postgres(ql)?:/,'http:'));f.host.value=u.hostname;f.port.value=u.port||'5432';f.database.value=decodeURIComponent(u.pathname.slice(1))||'postgres';f.user.value=decodeURIComponent(u.username);f.password.value=decodeURIComponent(u.password);if(!f.name.value)f.name.value=({supabase:'Supabase',neon:'Neon',postgres:'Postgres'}[f.kind.value])+' · '+f.database.value;const sm=u.searchParams.get('sslmode');if(sm==='disable')f.ssl.value='off';}catch(_){}};
+L.saveConn=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('[type=submit]');b.disabled=true;b.textContent='Menguji koneksi…';$('#cmMsg').textContent='';
+ try{const r=await api('connections',{method:'POST',body:JSON.stringify({kind:f.kind.value,name:f.name.value,host:f.host.value,port:f.port.value,database:f.database.value,user:f.user.value,password:f.password.value,ssl:f.ssl.value})});
+  f.password.value='';f.url.value='';$('#connModal').hidden=true;await L.refresh();if(L.state.view==='conn')L.renderConn();toast(r.warnings.length?'Tersambung. '+r.warnings[0]:'Tersambung dan tersimpan');}
+ catch(err){$('#cmMsg').textContent=err.message;}finally{b.disabled=false;b.textContent='Uji & simpan';}};
+
+/* ---- build panel ---- */
+L.resetChat=()=>{const d=L.state.dash;$('#msgs').innerHTML=d?`<p>Kamu sedang mengubah <b style="font-weight:500">${esc(d.title)}</b>. Ceritakan apa yang mau ditambah, diganti, atau dihapus.</p>`+
+ ['Tambahkan perbandingan dengan bulan lalu','Ganti grafik utama jadi per minggu','Tambahkan tabel 10 data teratas'].map(s=>`<button class="sug" type="button" data-sug="${esc(s)}"><span>${esc(s)}</span><b>Pakai →</b></button>`).join('')
+ :`<p>${L.state.conns.length?'Ceritakan dashboard yang kamu mau. Aku akan melihat tabel kamu dulu, lalu menyusun kartunya.':'Belum ada sumber data. Tambahkan koneksi di halaman Koneksi data dulu.'}</p>`+(L.state.conns.length?['Lihat tabel apa saja yang ada dan sarankan dashboard','Buat dashboard pendapatan per bulan','Ringkasan pengguna baru 30 hari terakhir'].map(s=>`<button class="sug" type="button" data-sug="${esc(s)}"><span>${esc(s)}</span><b>Pakai →</b></button>`).join(''):'');};
+L.openPanel=fresh=>{if(fresh){L.state.chat=null;L.resetChat();}else if(!$('#msgs').children.length)L.resetChat();$('#panel').hidden=false;$('#app').classList.add('chat');$('#buildBtn').hidden=true;$('#prompt').focus();};
+L.closePanel=()=>{$('#panel').hidden=true;$('#app').classList.remove('chat');$('#buildBtn').hidden=L.state.view==='conn';};
+L.busy=false;
+L.send=async e=>{e.preventDefault();const t=$('#prompt').value.trim();if(!t||L.busy)return;L.busy=true;$('#prompt').value='';const m=$('#msgs');
+ m.querySelectorAll('.sug').forEach(x=>x.remove());m.insertAdjacentHTML('beforeend',`<div class="me">${esc(t)}</div>`);
+ const act=document.createElement('span');act.className='bts';act.textContent='Membaca permintaan…';m.appendChild(act);m.scrollTop=m.scrollHeight;let steps=0,saved=null;
+ try{const r=await fetch('api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t,chat_id:L.state.chat,dashboard_id:L.state.dash?.id||null})});
+  if(!r.ok){let j=null;try{j=await r.json();}catch(_){}throw new Error(j?.error||'HTTP '+r.status);}
+  const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+  for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(!line.trim())continue;const ev=JSON.parse(line);
+   if(ev.type==='chat')L.state.chat=ev.chat_id;
+   if(ev.type==='tool'){steps++;act.textContent=`${ev.label} · ${steps} langkah`;}
+   if(ev.type==='text'){const p=document.createElement('p');p.textContent=ev.text;m.appendChild(p);}
+   if(ev.type==='error'){const p=document.createElement('p');p.className='note';p.textContent=ev.message;m.appendChild(p);}
+   if(ev.type==='saved')saved=ev.dashboard_id;
+   m.scrollTop=m.scrollHeight;}}
+  act.textContent=`Di balik layar · ${steps} langkah selesai`;
+  if(saved){await L.refresh();if(location.hash==='#d/'+saved){L.state.dash=null;await L.route();}else{L.state.dash={id:saved};location.hash='#d/'+saved;}toast('Dashboard tersimpan');}
+ }catch(err){act.remove();const p=document.createElement('p');p.className='note';p.textContent='Gagal: '+err.message;m.appendChild(p);}
+ finally{L.busy=false;m.scrollTop=m.scrollHeight;}};
+
+/* ---- boot: live when the API answers, demo otherwise (e.g. GitHub Pages) ---- */
+(async()=>{let h=null;try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),4000);const r=await fetch('api/health',{signal:ctl.signal});if(r.ok)h=await r.json();}catch(_){}
+ if(h&&h.mode==='live'){
+  $('#connForm').addEventListener('submit',L.saveConn);$('#connForm').url.addEventListener('input',L.parseUrl);
+  $('#cmClose').addEventListener('click',()=>$('#connModal').hidden=true);$('#connModal').addEventListener('click',e=>{if(e.target.id==='connModal')$('#connModal').hidden=true;});
+  L.boot(h);}
+ else{addEventListener('hashchange',go);go();}})();
 }
 </script>
 </body>

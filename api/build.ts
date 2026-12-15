@@ -1,0 +1,270 @@
+// Build: a chat with Claude that inspects the user's databases (read-only) and saves dashboards.
+// Streams newline-delimited JSON events to the page: text, tool, saved, error, done.
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import Anthropic from "@anthropic-ai/sdk";
+import { db, init, HttpError } from "./_lib/store";
+import { sendError, isUuid } from "./_lib/http";
+import { loadConfig, listTables, describeTable, runQuery } from "./_lib/userdb";
+import { validateSpec, LIMITS, WIDGET_TYPES, FORMATS } from "./_lib/spec";
+
+const MODEL = "claude-opus-5-5";
+const MAX_TURNS = 24;
+const LIMIT_PER_DAY = Number(process.env.DASHY_BUILD_LIMIT_PER_DAY || 50);
+
+const client = new Anthropic();
+
+const SYSTEM = `You are Dashy's dashboard builder. People connect their own databases (Postgres, Supabase, Neon) and ask you, in chat, to build or change dashboards from that data.
+
+How you work:
+- Look before you write: use list_tables and describe_table to learn the schema, then test every query with run_query before you save it.
+- All access is read-only. Queries must be a single SELECT (or WITH ... SELECT). Aggregate in SQL; never pull raw rows to count them yourself.
+- When the dashboard is ready, call save_dashboard with the complete dashboard. Saving replaces the previous version, so always send every section and widget you want to keep.
+- If the request is unclear or the data cannot answer it, say so plainly and suggest what the data can show instead.
+- Reply in the user's language (usually Indonesian), short and concrete: what you built, from which tables, and any caveat about the data. Do not paste SQL unless asked.
+
+Widget types and the shape their SQL must return:
+- kpi: one row. First column is the number. An optional second column is a short note shown under it (for example "+4% dari bulan lalu").
+- line, bar: first column is the label on the x-axis (month, date, category), already sorted; each following numeric column is one series (at most 3), named as it should appear in the legend.
+- donut: two columns, label and value; at most 8 rows.
+- progress: label, value, and optionally target. Without target, value is read as a percentage 0-100.
+- table: any columns, at most 200 rows, already sorted; column names are shown as headers.
+format: currency_idr for rupiah amounts, percent for values already in 0-100, number otherwise.
+span: 2 makes a chart take the full row; use it for the main trend chart.
+target: optional reference line for line charts (for example a KPI target), otherwise null.
+Put KPI widgets first in a section; they render as one strip. Give each section a short title and an optional note.`;
+
+const tools: Anthropic.Beta.BetaTool[] = [
+  {
+    name: "list_tables",
+    description: "List tables and views in a connected database, with approximate row counts.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: { connection_id: { type: "string", description: "Id of the connection" } },
+      required: ["connection_id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "describe_table",
+    description: "Columns and types of one table, plus 5 sample rows.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        connection_id: { type: "string" },
+        schema: { type: "string", description: "Schema name, usually public" },
+        table: { type: "string" },
+      },
+      required: ["connection_id", "schema", "table"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "run_query",
+    description: "Run one read-only SELECT and get up to 50 rows back. Use it to test every widget query before saving.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: { connection_id: { type: "string" }, sql: { type: "string" } },
+      required: ["connection_id", "sql"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "save_dashboard",
+    description: "Save the complete dashboard. Every widget query is run once before saving; errors come back so you can fix them.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        description: { type: "string", description: "One sentence: what the dashboard shows and the period" },
+        sections: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              note: { type: "string" },
+              widgets: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    type: { type: "string", enum: [...WIDGET_TYPES] },
+                    title: { type: "string" },
+                    subtitle: { type: "string" },
+                    connection_id: { type: "string" },
+                    sql: { type: "string" },
+                    format: { type: "string", enum: [...FORMATS] },
+                    span: { type: "integer", enum: [1, 2] },
+                    target: { type: ["number", "null"] },
+                  },
+                  required: ["type", "title", "subtitle", "connection_id", "sql", "format", "span", "target"],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ["title", "note", "widgets"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["title", "description", "sections"],
+      additionalProperties: false,
+    },
+  },
+];
+
+const clip = (v: unknown, n = 20000) => {
+  const s = JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x));
+  return s.length > n ? s.slice(0, n) + "…(dipotong)" : s;
+};
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== "POST") return res.status(405).json({ error: "Metode tidak didukung." });
+  try {
+    await init();
+    if (!process.env.ANTHROPIC_API_KEY) throw new HttpError(503, "ANTHROPIC_API_KEY belum diisi di Vercel.");
+    const message = typeof req.body?.message === "string" ? req.body.message.trim().slice(0, 4000) : "";
+    if (!message) throw new HttpError(400, "Pesan kosong.");
+
+    const today = await db().query("select count(*)::int as n from dashy_build_log where at > now() - interval '1 day'");
+    if (today.rows[0].n >= LIMIT_PER_DAY) {
+      throw new HttpError(429, `Batas ${LIMIT_PER_DAY} pesan Build per 24 jam sudah tercapai. Ubah DASHY_BUILD_LIMIT_PER_DAY di Vercel kalau perlu.`);
+    }
+    await db().query("insert into dashy_build_log default values");
+
+    // load or start the chat
+    let chatId: string | null = isUuid(req.body?.chat_id) ? req.body.chat_id : null;
+    let dashboardId: string | null = isUuid(req.body?.dashboard_id) ? req.body.dashboard_id : null;
+    let history: Anthropic.Beta.BetaMessageParam[] = [];
+    if (chatId) {
+      const r = await db().query("select messages, dashboard_id from dashy_chats where id = $1", [chatId]);
+      if (r.rowCount) {
+        history = r.rows[0].messages;
+        dashboardId = dashboardId || r.rows[0].dashboard_id;
+      } else chatId = null;
+    }
+    if (!chatId) {
+      const r = await db().query("insert into dashy_chats (dashboard_id) values ($1) returning id", [dashboardId]);
+      chatId = r.rows[0].id as string;
+    }
+
+    const conns = await db().query("select id, name, kind, summary from dashy_connections order by created_at");
+    const known = new Set<string>(conns.rows.map((c) => c.id));
+    let context = conns.rowCount
+      ? "Connected databases:\n" + conns.rows.map((c) => `- ${c.id}: ${c.name} (${c.kind}, database ${c.summary.database})`).join("\n")
+      : "No database is connected yet. Ask the user to add one under Koneksi data first.";
+    if (dashboardId) {
+      const d = await db().query("select spec from dashy_dashboards where id = $1", [dashboardId]);
+      if (d.rowCount) context += `\n\nThe user is looking at this saved dashboard; changes should update it:\n${clip(d.rows[0].spec, 30000)}`;
+    }
+
+    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    const emit = (e: Record<string, unknown>) => res.write(JSON.stringify(e) + "\n");
+    emit({ type: "chat", chat_id: chatId });
+
+    const messages: Anthropic.Beta.BetaMessageParam[] = [...history, { role: "user", content: message }];
+
+    const runTool = async (name: string, input: Record<string, string>): Promise<string> => {
+      const conn = () => {
+        if (!known.has(input.connection_id)) throw new HttpError(400, "connection_id tidak dikenal.");
+        return loadConfig(input.connection_id);
+      };
+      switch (name) {
+        case "list_tables":
+          emit({ type: "tool", label: "Melihat daftar tabel" });
+          return clip(await listTables(await conn()));
+        case "describe_table":
+          emit({ type: "tool", label: `Membaca struktur ${input.table}` });
+          return clip(await describeTable(await conn(), input.schema, input.table));
+        case "run_query":
+          emit({ type: "tool", label: "Menjalankan query baca" });
+          return clip(await runQuery(await conn(), input.sql, 50));
+        case "save_dashboard": {
+          emit({ type: "tool", label: "Menguji dan menyimpan dashboard" });
+          const spec = validateSpec(input, known);
+          const problems: string[] = [];
+          for (const [si, s] of spec.sections.entries())
+            for (const [wi, w] of s.widgets.entries()) {
+              try {
+                await runQuery(await loadConfig(w.connection_id), w.sql, LIMITS[w.type]);
+              } catch (e) {
+                problems.push(`sections[${si}].widgets[${wi}] "${w.title}": ${e instanceof Error ? e.message : e}`);
+              }
+            }
+          if (problems.length) throw new HttpError(400, "Belum disimpan. Query yang gagal:\n" + problems.join("\n"));
+          if (dashboardId) {
+            await db().query("update dashy_dashboards set title = $2, description = $3, spec = $4, updated_at = now() where id = $1", [dashboardId, spec.title, spec.description, spec]);
+          } else {
+            const r = await db().query("insert into dashy_dashboards (title, description, spec) values ($1, $2, $3) returning id", [spec.title, spec.description, spec]);
+            dashboardId = r.rows[0].id as string;
+            await db().query("update dashy_chats set dashboard_id = $2 where id = $1", [chatId, dashboardId]);
+          }
+          emit({ type: "saved", dashboard_id: dashboardId });
+          return `Tersimpan sebagai dashboard ${dashboardId}.`;
+        }
+        default:
+          throw new HttpError(400, `Tool ${name} tidak dikenal.`);
+      }
+    };
+
+    for (let turn = 0; turn < MAX_TURNS; turn++) {
+      const response = await client.beta.messages.create({
+        model: MODEL,
+        max_tokens: 16000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "medium" },
+        cache_control: { type: "ephemeral" },
+        system: [{ type: "text", text: SYSTEM }, { type: "text", text: context }],
+        tools,
+        messages,
+      });
+      messages.push({ role: "assistant", content: response.content });
+
+      for (const block of response.content) if (block.type === "text" && block.text.trim()) emit({ type: "text", text: block.text });
+
+      if (response.stop_reason === "refusal") {
+        emit({ type: "error", message: "Permintaan ini ditolak oleh filter keamanan model. Coba ubah kalimatnya." });
+        break;
+      }
+      if (response.stop_reason === "max_tokens") {
+        emit({ type: "error", message: "Jawaban terpotong karena terlalu panjang. Coba minta dashboard yang lebih kecil." });
+        break;
+      }
+      if (response.stop_reason === "pause_turn") continue;
+      const calls = response.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
+      if (response.stop_reason !== "tool_use" || !calls.length) break;
+
+      const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+      for (const call of calls) {
+        try {
+          results.push({ type: "tool_result", tool_use_id: call.id, content: await runTool(call.name, call.input as Record<string, string>) });
+        } catch (e) {
+          results.push({ type: "tool_result", tool_use_id: call.id, content: e instanceof Error ? e.message : String(e), is_error: true });
+        }
+      }
+      messages.push({ role: "user", content: results });
+      if (turn === MAX_TURNS - 1) emit({ type: "error", message: "Build berhenti setelah terlalu banyak langkah. Kirim pesan lagi untuk melanjutkan." });
+    }
+
+    await db().query("update dashy_chats set messages = $2, updated_at = now() where id = $1", [chatId, JSON.stringify(messages)]);
+    emit({ type: "done", dashboard_id: dashboardId });
+    res.end();
+  } catch (e) {
+    if (res.headersSent) {
+      const msg = e instanceof Anthropic.AuthenticationError
+        ? "ANTHROPIC_API_KEY ditolak. Periksa key di Vercel."
+        : e instanceof Anthropic.RateLimitError
+          ? "Kena batas pemakaian Claude API. Coba lagi sebentar lagi."
+          : e instanceof Error ? e.message : "Terjadi kesalahan.";
+      res.write(JSON.stringify({ type: "error", message: msg }) + "\n");
+      return res.end();
+    }
+    sendError(res, e);
+  }
+}

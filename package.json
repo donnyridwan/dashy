@@ -1,0 +1,19 @@
+{
+  "name": "dashy",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Dashboard dari database kamu, dibuat bersama Claude.",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@vercel/node": "^41.0.0",
+    "typescript": "^7.0.2"
+  }
+}

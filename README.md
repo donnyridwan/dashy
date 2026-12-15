@@ -1,24 +1,32 @@
 # Dashy
 
-Prototipe aplikasi dashboard: sambungkan sumber data, minta AI membuat dashboard, lalu lihat hasilnya sebagai kartu chart.
+Dashboard dari database kamu sendiri, dibuat bersama Claude.
 
-Satu file `index.html`, tanpa build step dan tanpa server. Buka langsung di browser, atau publikasikan lewat GitHub Pages.
+- **Demo** (GitHub Pages, data contoh): https://donnyridwan.github.io/dashy/
+- **Live** (Vercel): halaman yang sama ditambah API di folder `api/`. Kalau API menjawab, Dashy masuk mode live; kalau tidak, mode demo.
 
-## Isi prototipe
+## Cara kerja mode live
 
-- **Shell tetap**: sidebar berisi app dan dashboard-nya, Koneksi data, dan akun; topbar berisi chip sumber data, tombol Build dan Bagikan.
-- **Dashboard contoh**
-  - Bonus-App → *KPI performance tracker* dan *Beban kerja & produktivitas* (Supabase + Neon)
-  - Keuangan → *Arus kas* (data keuangan dengan template chart yang sama)
-- **Widget**: strip KPI, garis + target, bar (periode berjalan diarsir), waterfall, donat, progres, bar divergen, tabel.
-- **Panel Build**: contoh percakapan AI dan saran dashboard. AI belum tersambung di prototipe ini.
-- **Koneksi data**: daftar sumber yang tersambung dan katalog connector.
-- Responsif dari HP sampai desktop, dan mengikuti mode gelap sistem.
+1. **Koneksi data**: sambungkan Postgres, Supabase atau Neon lewat form (connection string atau isi kolom). Koneksi diuji dulu, lalu password disimpan terenkripsi (AES-256-GCM) di database penyimpanan Dashy. Password tidak pernah dikirim balik ke browser.
+2. **Build**: chat dengan Claude (`claude-opus-5-5`). Claude melihat tabel, menulis dan menguji query `SELECT`, lalu menyimpan dashboard.
+3. **Dashboard**: setiap widget menyimpan query-nya di server. Browser hanya meminta data widget tertentu, tidak bisa mengirim SQL sendiri.
 
-Gaya visual: hitam-putih netral ala Midday, sudut kotak, angka berfont serif (Hedvig Letters Serif), garis putus-putus dan arsir. Desain lengkap dan 41 template chart ada di file Figma proyek.
+Semua query ke database kamu berjalan di transaksi **read-only**, dengan batas waktu 15 detik dan batas jumlah baris.
 
-Semua angka adalah data contoh.
+## Environment variable (Vercel → Settings → Environment Variables)
 
-## Publikasi dengan GitHub Pages
+| Nama | Isi |
+|---|---|
+| `DASHY_DATABASE_URL` | Postgres milik Dashy untuk menyimpan koneksi, dashboard dan chat |
+| `DASHY_SECRET` | 32 byte acak (base64) untuk enkripsi password database |
+| `ANTHROPIC_API_KEY` | API key Claude dari console.anthropic.com (tagihan terpisah dari langganan claude.ai) |
+| `DASHY_BUILD_LIMIT_PER_DAY` | Opsional. Batas pesan Build per 24 jam, default 50 |
 
-Settings → Pages → Build and deployment → Source: **Deploy from a branch** → Branch: `main`, folder `/ (root)` → Save.
+⚠️ Mode live tidak punya login. Siapa pun yang tahu alamatnya bisa melihat dashboard, menambah koneksi, dan memakai Build (yang memakai API key kamu). Batas harian Build membatasi biaya terburuk.
+
+## Pengembangan
+
+```
+npm install
+npm run typecheck
+```
