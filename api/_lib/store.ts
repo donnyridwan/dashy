@@ -52,6 +52,14 @@ export async function init() {
         );
         alter table dashy_connections add column if not exists suggestions jsonb;
         alter table dashy_connections add column if not exists suggested_at timestamptz;
+        alter table dashy_dashboards add column if not exists version int not null default 1;
+        create table if not exists dashy_dashboard_versions (
+          id bigserial primary key,
+          dashboard_id uuid not null references dashy_dashboards(id) on delete cascade,
+          version int not null,
+          spec jsonb not null,
+          created_at timestamptz not null default now()
+        );
         create table if not exists dashy_build_log (
           id bigserial primary key,
           at timestamptz not null default now()

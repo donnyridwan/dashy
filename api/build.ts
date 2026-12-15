@@ -5,7 +5,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { db, init, HttpError } from "./_lib/store";
 import { sendError, isUuid } from "./_lib/http";
 import { loadConfig, listTables, describeTable, runQuery } from "./_lib/userdb";
-import { validateSpec, LIMITS, WIDGET_TYPES, FORMATS } from "./_lib/spec";
+import { validateSpec, LIMITS, WIDGET_TYPES, FORMATS, type Widget } from "./_lib/spec";
+import { lintSpec } from "./_lib/lint";
+import type { QueryResult } from "./_lib/userdb";
 
 const MODEL = "claude-opus-5-5";
 const MAX_TURNS = 24;
@@ -31,7 +33,14 @@ Widget types and the shape their SQL must return:
 format: currency_idr for rupiah amounts, percent for values already in 0-100, number otherwise.
 span: 2 makes a chart take the full row; use it for the main trend chart.
 target: optional reference line for line charts (for example a KPI target), otherwise null.
-Put KPI widgets first in a section; they render as one strip. Give each section a short title and an optional note.`;
+Put KPI widgets first in a section; they render as one strip. Give each section a short title and an optional note.
+
+Design brief, so the first version is the one the user keeps:
+- Before designing, check data coverage: row counts and the first and last date of the main date column. Set every period to where the data actually is, and state that period in the dashboard description.
+- Shape: 3-5 KPIs that answer "how are we doing", one main trend (span 2), then 2-4 supporting charts, and at most one table. No two widgets may show the same thing.
+- Titles are plain Indonesian that name the measure; subtitles give the unit and period (for example "Rupiah per bulan, Jun–Nov 2026").
+- Every number needs context: compare with the previous period in the KPI note, or a target where one exists.
+- save_dashboard runs every query and a quality check on the real results (empty or zero-padded rows, repeated labels, too many slices or bars, duplicates). If it refuses, fix every listed issue and save again; do not argue with the check.`;
 
 const tools: Anthropic.Beta.BetaTool[] = [
   {
@@ -198,24 +207,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           emit({ type: "tool", label: "Menguji dan menyimpan dashboard" });
           const spec = validateSpec(input, known);
           const problems: string[] = [];
+          const results = new Map<Widget, QueryResult>();
           for (const [si, s] of spec.sections.entries())
             for (const [wi, w] of s.widgets.entries()) {
               try {
-                await runQuery(await loadConfig(w.connection_id), w.sql, LIMITS[w.type]);
+                results.set(w, await runQuery(await loadConfig(w.connection_id), w.sql, LIMITS[w.type] * 2));
               } catch (e) {
                 problems.push(`sections[${si}].widgets[${wi}] "${w.title}": ${e instanceof Error ? e.message : e}`);
               }
             }
           if (problems.length) throw new HttpError(400, "Belum disimpan. Query yang gagal:\n" + problems.join("\n"));
+          const quality = lintSpec(spec, results);
+          if (quality.block.length) {
+            emit({ type: "tool", label: `Pemeriksa kualitas menemukan ${quality.block.length} hal untuk diperbaiki` });
+            throw new HttpError(400, "Not saved. Quality check failed on the real query results; fix all of these and save again:\n" + quality.block.map((f) => `- ${f.where}: ${f.issue}`).join("\n"));
+          }
           if (dashboardId) {
-            await db().query("update dashy_dashboards set title = $2, description = $3, spec = $4, updated_at = now() where id = $1", [dashboardId, spec.title, spec.description, spec]);
+            // dashboards saved before versioning existed get their current state recorded first, so undo can reach it
+            await db().query(
+              `insert into dashy_dashboard_versions (dashboard_id, version, spec)
+               select id, version, spec from dashy_dashboards d where id = $1
+                  and not exists (select 1 from dashy_dashboard_versions v where v.dashboard_id = d.id)`,
+              [dashboardId],
+            );
+            await db().query("update dashy_dashboards set title = $2, description = $3, spec = $4, version = version + 1, updated_at = now() where id = $1", [dashboardId, spec.title, spec.description, spec]);
           } else {
             const r = await db().query("insert into dashy_dashboards (title, description, spec) values ($1, $2, $3) returning id", [spec.title, spec.description, spec]);
             dashboardId = r.rows[0].id as string;
             await db().query("update dashy_chats set dashboard_id = $2 where id = $1", [chatId, dashboardId]);
           }
+          await db().query("insert into dashy_dashboard_versions (dashboard_id, version, spec) select id, version, spec from dashy_dashboards where id = $1", [dashboardId]);
           emit({ type: "saved", dashboard_id: dashboardId });
-          return `Tersimpan sebagai dashboard ${dashboardId}.`;
+          return `Tersimpan sebagai dashboard ${dashboardId}.` + (quality.note.length ? "\nNotes from the quality check (not blocking):\n" + quality.note.map((f) => `- ${f.where}: ${f.issue}`).join("\n") : "");
         }
         default:
           throw new HttpError(400, `Tool ${name} tidak dikenal.`);
@@ -228,7 +251,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         max_tokens: 16000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
-        output_config: { effort: "medium" },
+        output_config: { effort: "high" },
         cache_control: { type: "ephemeral" },
         system: [{ type: "text", text: SYSTEM }, { type: "text", text: context }],
         tools,

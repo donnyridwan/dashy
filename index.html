@@ -493,7 +493,7 @@ L.renderNew=()=>{$('#content').innerHTML=`<div class="head"><div><h1>Dashboard b
 
 /* ---- dashboard rendering ---- */
 L.renderDash=()=>{const d=L.state.dash;charts.length=0;ro.disconnect();
- let html=`<div class="head"><div><h1>${esc(d.title)}</h1><p class="desc">${esc(d.description||'')}</p></div><div class="acts"><button class="btn" type="button" data-act="reload">Muat ulang</button><button class="btn" type="button" data-act="delete">Hapus</button><button class="btn dark mbuild" type="button" id="mBuild" hidden>Build dengan AI</button></div></div>`;
+ let html=`<div class="head"><div><h1>${esc(d.title)}</h1><p class="desc">${esc(d.description||'')}</p><p class="note" style="margin:6px 0 0">Versi ${d.version||1} · diperbarui ${esc(new Date(d.updated_at).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</p></div><div class="acts">${d.version>1?'<button class="btn" type="button" data-act="undo">Kembalikan versi sebelumnya</button>':''}<button class="btn" type="button" data-act="reload">Muat ulang</button><button class="btn" type="button" data-act="delete">Hapus</button><button class="btn dark mbuild" type="button" id="mBuild" hidden>Build dengan AI</button></div></div>`;
  d.spec.sections.forEach((s,si)=>{html+=`<div class="section"><b>${esc(s.title)}</b><span>${esc(s.note||'')}</span></div>`;
   const kpis=s.widgets.map((w,wi)=>[w,wi]).filter(([w])=>w.type==='kpi'),rest=s.widgets.map((w,wi)=>[w,wi]).filter(([w])=>w.type!=='kpi');
   if(kpis.length)html+=`<div class="kpis">${kpis.map(([w,wi])=>`<div class="kpi" data-w="${si}.${wi}"><span class="l">${esc(w.title)}</span><span class="v">…</span><span class="s">${esc(w.subtitle||'')}</span></div>`).join('')}</div>`;
@@ -526,6 +526,7 @@ L.paint=(el,w,{columns,rows})=>{const body=el.querySelector('.body');
 
 L.contentClick=async e=>{const a=e.target.closest('[data-act]');if(e.target.closest('#mBuild'))return L.openPanel();if(!a)return;
  if(a.dataset.act==='reload')return L.renderDash();
+ if(a.dataset.act==='undo'){a.disabled=true;try{await api('dashboards?id='+L.state.dash.id,{method:'POST',body:JSON.stringify({action:'undo'})});L.state.dash=null;await L.refresh();await L.route();toast('Versi sebelumnya dikembalikan');}catch(err){a.disabled=false;toast(err.message);}return;}
  if(a.dataset.act==='delete'){if(a.dataset.sure!=='1'){a.dataset.sure='1';a.textContent='Yakin hapus?';setTimeout(()=>{a.dataset.sure='';a.textContent='Hapus';},3000);return;}
   await api('dashboards?id='+L.state.dash.id,{method:'DELETE'});L.state.dash=null;await L.refresh();location.hash='';L.route();toast('Dashboard dihapus');}
  if(a.dataset.act==='add-conn')return L.openConnForm(a.dataset.kind);
