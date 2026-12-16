@@ -187,7 +187,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const emit = (e: Record<string, unknown>) => res.write(JSON.stringify(e) + "\n");
     emit({ type: "chat", chat_id: chatId });
 
+    // The top-level system prompt never changes. Context that does change (connections, the open
+    // dashboard's spec) is appended as a mid-conversation system message, and only when it differs
+    // from the last one in this chat, so the history stays append-only and earlier thinking
+    // blocks remain valid for the next turn.
     const messages: Anthropic.Beta.BetaMessageParam[] = [...history, { role: "user", content: message }];
+    const lastContext = [...history].reverse().find((m) => m.role === "system");
+    const lastContextText = lastContext ? (typeof lastContext.content === "string" ? lastContext.content : (lastContext.content ?? []).map((b) => ("text" in b ? b.text : "")).join("")) : null;
+    if (lastContextText !== context) messages.push({ role: "system", content: context });
 
     const runTool = async (name: string, input: Record<string, string>): Promise<string> => {
       const conn = () => {
@@ -251,11 +258,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const response = await client.beta.messages.create({
         model: MODEL,
         max_tokens: 16000,
-        betas: ["server-side-fallback-2026-07-01"],
+        betas: ["server-side-fallback-2026-07-01", "thinking-binding-controls-2026-08-01"],
         fallbacks: "default",
+        // Chats saved before the context moved out of the system prompt can't pass the
+        // history check; drop their stale thinking instead of failing the request.
+        thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
         output_config: { effort: "high" },
         cache_control: { type: "ephemeral" },
-        system: [{ type: "text", text: SYSTEM }, { type: "text", text: context }],
+        system: SYSTEM,
         tools,
         messages,
       });
