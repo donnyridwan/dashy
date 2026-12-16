@@ -181,10 +181,10 @@ export function App() {
           kind: "intro",
           text: d ? (
             <>
-              Kamu sedang mengubah <b className="text-foreground font-medium">{d.title}</b>. Ceritakan apa yang mau ditambah, diganti, atau dihapus.
+              Tanya apa saja soal data di <b className="text-foreground font-medium">{d.title}</b>, atau minta widget ditambah, diganti, atau dihapus.
             </>
           ) : (
-            "Ceritakan dashboard yang kamu mau. Claude akan melihat tabel kamu dulu, menulis query baca, lalu menyusun kartunya."
+            "Tanya apa saja soal datamu, atau ceritakan dashboard yang kamu mau. Claude melihat tabel kamu dulu dan hanya menjalankan query baca."
           ),
         },
         { kind: "loading-suggestions" },
@@ -549,8 +549,8 @@ export function App() {
         ) : (
           <Sheet open={panel} onOpenChange={setPanel}>
             <SheetContent side="right" showCloseButton={false} className="w-full gap-0 p-0 data-[side=right]:w-full sm:data-[side=right]:max-w-md">
-              <SheetTitle className="sr-only">Build dengan Claude</SheetTitle>
-              <SheetDescription className="sr-only">Minta Claude membuat atau mengubah dashboard</SheetDescription>
+              <SheetTitle className="sr-only">Tanya & build dengan Claude</SheetTitle>
+              <SheetDescription className="sr-only">Tanya soal data atau minta Claude membuat dan mengubah dashboard</SheetDescription>
               {panelEl}
             </SheetContent>
           </Sheet>

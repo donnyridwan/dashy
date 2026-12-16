@@ -93,7 +93,7 @@ export function BuildPanel({ title, context, messages, busy, value, onValue, onS
           <SparklesIcon className="size-4" />
         </span>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate text-sm font-semibold">Build dengan Claude</div>
+          <div className="truncate text-sm font-semibold">Tanya & build dengan Claude</div>
           <div className="text-muted-foreground truncate text-xs">{title}</div>
         </div>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="Tutup panel Build">
@@ -175,7 +175,7 @@ export function BuildPanel({ title, context, messages, busy, value, onValue, onS
               }
             }}
             rows={2}
-            placeholder="Minta Dashy membuat atau mengubah dashboard…"
+            placeholder="Tanya soal datamu, atau minta Dashy membuat dashboard…"
             aria-label="Pesan untuk Dashy"
             className="max-h-40 min-h-12 resize-none border-0 bg-transparent p-1 shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
