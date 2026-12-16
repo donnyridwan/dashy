@@ -473,7 +473,7 @@ function DonutBody({ w, d }: { w: Widget; d: WidgetData }) {
   const config = Object.fromEntries(items.map((x, i) => [x.key, { label: x.name, color: COLORS[i] }])) satisfies ChartConfig
   return (
     <div className="@container">
-      <div className="flex flex-col items-center gap-5 @md:flex-row @md:gap-8">
+      <div className="flex flex-col items-center gap-5 @md:flex-row @md:gap-6">
         <div className="relative size-40 shrink-0">
           <ChartContainer config={config} className="aspect-square size-40">
             <PieChart>
@@ -499,7 +499,8 @@ function DonutBody({ w, d }: { w: Widget; d: WidgetData }) {
             <span className="text-base font-semibold tabular-nums">{fmtv(total, w.format)}</span>
           </div>
         </div>
-        <ul className="w-full min-w-0 flex-1 divide-y @2xl:max-w-lg">
+        {/* narrow: one list beside the donut; wide: tiles that fill the row */}
+        <ul className="w-full min-w-0 flex-1 divide-y @3xl:hidden">
           {items.map((x, i) => (
             <li key={x.key} className="flex items-center gap-2 py-2 text-sm first:pt-0 last:pb-0">
               <span className="size-2 shrink-0 rounded-full" style={{ background: COLORS[i] }} />
@@ -508,6 +509,24 @@ function DonutBody({ w, d }: { w: Widget; d: WidgetData }) {
               <span className="text-muted-foreground w-11 text-right text-xs tabular-nums">{num((x.value / total) * 100)}%</span>
             </li>
           ))}
+        </ul>
+        <ul className="hidden w-full min-w-0 flex-1 flex-wrap gap-2 @3xl:flex">
+          {items.map((x, i) => {
+            const pct = (x.value / total) * 100
+            return (
+              <li key={x.key} className="bg-muted/40 flex min-w-0 flex-[1_1_190px] flex-col gap-1.5 rounded-lg border px-3 py-2.5">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="size-2 shrink-0 rounded-full" style={{ background: COLORS[i] }} />
+                  <span className="text-muted-foreground min-w-0 flex-1 truncate">{x.name}</span>
+                  <span className="text-muted-foreground tabular-nums">{num(pct)}%</span>
+                </div>
+                <div className="text-base font-semibold tabular-nums">{fmtv(x.value, w.format)}</div>
+                <div className="bg-muted h-1 overflow-hidden rounded-full">
+                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: COLORS[i] }} />
+                </div>
+              </li>
+            )
+          })}
         </ul>
       </div>
     </div>
