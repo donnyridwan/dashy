@@ -94,6 +94,10 @@ const tools: Anthropic.Beta.BetaTool[] = [
       type: "object",
       properties: {
         title: { type: "string" },
+        app_name: {
+          type: "string",
+          description: "Name for the app this dashboard starts, used only when the dashboard is not already in an app: 1-3 plain Indonesian words naming the business or data domain, e.g. \"Keuangan Pribadi\", \"Toko Online\"",
+        },
         description: { type: "string", description: "One sentence: what the dashboard shows and the period" },
         sections: {
           type: "array",
@@ -136,7 +140,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
           },
         },
       },
-      required: ["title", "description", "sections"],
+      required: ["title", "app_name", "description", "sections"],
       additionalProperties: false,
     },
   },
@@ -248,7 +252,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             );
             await db().query("update dashy_dashboards set title = $2, description = $3, spec = $4, version = version + 1, updated_at = now() where id = $1", [dashboardId, spec.title, spec.description, spec]);
           } else {
-            const app = appId ?? (await db().query("select id from dashy_apps order by created_at limit 1")).rows[0]?.id ?? (await db().query("insert into dashy_apps (name) values ('Dashboard saya') returning id")).rows[0].id;
+            // a new app exists only once its first dashboard is saved; Claude names it, the user can rename it
+            const appName = String((input as { app_name?: unknown }).app_name ?? "").trim().slice(0, 60) || spec.title;
+            const app = (appId && (await db().query("select id from dashy_apps where id = $1", [appId])).rows[0]?.id)
+              ?? (await db().query("insert into dashy_apps (name) values ($1) returning id", [appName])).rows[0].id;
             const r = await db().query("insert into dashy_dashboards (title, description, spec, app_id) values ($1, $2, $3, $4) returning id", [spec.title, spec.description, spec, app]);
             dashboardId = r.rows[0].id as string;
             await db().query("update dashy_chats set dashboard_id = $2 where id = $1", [chatId, dashboardId]);

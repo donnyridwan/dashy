@@ -123,8 +123,6 @@ export function App() {
   const [undoAsk, setUndoAsk] = useState(false)
   const chatId = useRef<string | null>(null)
   const pending = useRef<{ text: string; connIds: string[] } | null>(null)
-  const [newAppSignal, setNewAppSignal] = useState(0)
-  const [preferApp, setPreferApp] = useState<string | null>(null)
   // the "baru/..." route a request was sent for; other visits to that route show Home
   const [started, setStarted] = useState<string | null>(null)
   const resetToken = useRef(0)
@@ -164,7 +162,7 @@ export function App() {
     if (!loaded) return { kind: "boot" }
     if (hash === "koneksi") return { kind: "conn" }
     if (hash === "baru" || hash.startsWith("baru/")) {
-      const appId = hash.slice(5) || apps[0]?.id || null
+      const appId = hash.slice(5) || null
       // the new-dashboard page opens once a request was sent from Home; a bare link lands on Home
       return started === hash ? { kind: "new", appId } : { kind: "home", appId }
     }
@@ -339,7 +337,6 @@ export function App() {
         const app = await backend.createApp(a.name)
         await refresh()
         // back to Home with the new app picked, so the first dashboard starts from the composer
-        setPreferApp(app.id)
         location.hash = ""
         say(`App “${app.name}” dibuat. Ganti namanya kapan saja lewat menu … di sidebar.`)
         return
@@ -393,7 +390,9 @@ export function App() {
     view.kind === "conn"
       ? ["Koneksi data"]
       : view.kind === "new"
-        ? [apps.find((a) => a.id === view.appId)?.name ?? "Dashy", "Dashboard baru"]
+        ? view.appId
+          ? [apps.find((a) => a.id === view.appId)?.name ?? "Dashy", "Dashboard baru"]
+          : ["App baru"]
         : view.kind === "dash" && dash
           ? [appOfDash?.name ?? dash.app_name ?? "Dashy", dash.title]
           : ["Beranda"]
@@ -426,7 +425,6 @@ export function App() {
           theme={theme}
           onTheme={setTheme}
           onAction={onTree}
-          newAppSignal={newAppSignal}
         />
         <SidebarInset className="min-w-0">
           <header className="bg-background/85 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur md:px-4">
@@ -527,10 +525,8 @@ export function App() {
               <Home
                 backend={backend!}
                 apps={apps}
-                dashboards={dashboards}
                 conns={conns}
-                preferAppId={view.kind === "home" && view.appId ? view.appId : preferApp}
-                onNewApp={() => setNewAppSignal((n) => n + 1)}
+                appId={view.kind === "home" ? (view.appId ?? null) : null}
                 onStart={(text, connIds, appId) => {
                   pending.current = { text, connIds }
                   const h = appId ? "baru/" + appId : "baru"

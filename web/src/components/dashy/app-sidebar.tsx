@@ -8,6 +8,7 @@ import {
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
+  SquarePenIcon,
   SearchIcon,
   SunIcon,
   TrashIcon,
@@ -83,11 +84,9 @@ interface Props {
   theme: Theme
   onTheme: (t: Theme) => void
   onAction: (a: TreeAction) => Promise<void>
-  /** bumped by the page to open the "App baru" dialog from outside the sidebar */
-  newAppSignal?: number
 }
 
-export function AppSidebar({ mode, apps, dashboards, connections, route, currentDash, theme, onTheme, onAction, newAppSignal = 0 }: Props) {
+export function AppSidebar({ mode, apps, dashboards, connections, route, currentDash, theme, onTheme, onAction }: Props) {
   const { setOpenMobile, isMobile } = useSidebar()
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [q, setQ] = useState("")
@@ -103,9 +102,6 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
 
   const close = () => isMobile && setOpenMobile(false)
 
-  useEffect(() => {
-    if (newAppSignal) void createApp()
-  }, [newAppSignal])
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -119,29 +115,15 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
     return () => removeEventListener("keydown", on)
   }, [isMobile, setOpenMobile])
   const query = q.trim().toLowerCase()
+  // an app exists for its dashboards: one without any (left over from older versions) isn't listed
   const visible = apps
+    .filter((a) => dashboards.some((d) => d.app_id === a.id))
     .map((a, ai) => ({
       a,
       tone: TONES[ai % TONES.length],
       ds: dashboards.filter((d) => d.app_id === a.id && (!query || d.title.toLowerCase().includes(query) || a.name.toLowerCase().includes(query))),
     }))
     .filter((x) => !query || x.ds.length || x.a.name.toLowerCase().includes(query))
-
-  // a new app is created straight away with a free placeholder name; rename it from its menu
-  async function createApp() {
-    if (busy) return
-    const names = new Set(apps.map((a) => a.name.toLowerCase()))
-    let name = "App baru"
-    for (let i = 2; names.has(name.toLowerCase()); i++) name = `App baru ${i}`
-    setBusy(true)
-    try {
-      await onAction({ kind: "new-app", name })
-    } catch {
-      /* the page already showed the error */
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function submitName() {
     if (!naming) return
@@ -201,12 +183,20 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
       </SidebarHeader>
 
       <SidebarContent>
+        <SidebarGroup className="pb-0">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              {/* a new app starts on Home; it is created when Claude saves its first dashboard */}
+              <SidebarMenuButton asChild isActive={route === "" || route === "baru"}>
+                <a href="#" onClick={close}>
+                  <SquarePenIcon /> <span className="font-medium">App baru</span>
+                </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
         <SidebarGroup>
           <SidebarGroupLabel>Apps</SidebarGroupLabel>
-          <SidebarGroupAction type="button" title="App baru" onClick={() => void createApp()}>
-            <PlusIcon aria-hidden="true" />
-            <span className="sr-only">App baru</span>
-          </SidebarGroupAction>
           <SidebarGroupContent>
             <SidebarMenu>
               {visible.map(({ a, ds, tone }) => {
@@ -284,13 +274,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                   </SidebarMenuItem>
                 )
               })}
-              {!apps.length ? (
-                <SidebarMenuItem>
-                  <SidebarMenuButton onClick={() => void createApp()} className="text-muted-foreground">
-                    <PlusIcon /> <span>Buat app pertama</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ) : null}
+              {!query && !visible.length ? <p className="text-muted-foreground px-2 py-1.5 text-sm">Belum ada app</p> : null}
               {query && !visible.length ? <p className="text-muted-foreground px-2 py-1.5 text-xs">Tidak ada yang cocok.</p> : null}
             </SidebarMenu>
           </SidebarGroupContent>

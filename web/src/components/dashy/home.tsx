@@ -1,38 +1,32 @@
 // Home: one big composer ("what do you want to build?") and the user's apps below it.
-import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowUpIcon, CheckIcon, ChevronDownIcon, DatabaseIcon, FolderIcon, PlusIcon, SparklesIcon } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { ArrowUpIcon, CheckIcon, DatabaseIcon, PlusIcon, SparklesIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuGroup, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
 import type { Backend } from "@/lib/api"
-import type { App, Connection, DashboardSummary, Suggestion } from "@/lib/types"
+import type { App, Connection, Suggestion } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 interface Props {
   backend: Backend
   apps: App[]
-  dashboards: DashboardSummary[]
   conns: Connection[]
   onStart: (text: string, connIds: string[], appId: string | null) => void
-  onNewApp: () => void
-  /** an app just created elsewhere; pick it and focus the composer */
-  preferAppId?: string | null
+  /** the app a new dashboard goes into (from an app's "Dashboard baru" link); null starts a new app */
+  appId: string | null
 }
 
-export function Home({ backend, apps, dashboards, conns, onStart, onNewApp, preferAppId }: Props) {
+export function Home({ backend, apps, conns, onStart, appId }: Props) {
   const [text, setText] = useState("")
   const [picked, setPicked] = useState<string[]>(() => conns.map((c) => c.id))
-  const [appId, setAppId] = useState<string | null>(null)
   const [sugs, setSugs] = useState<Suggestion[]>([])
   const box = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => setPicked(conns.map((c) => c.id)), [conns])
   useEffect(() => {
-    if (!preferAppId) return
-    setAppId(preferAppId)
-    box.current?.focus()
-  }, [preferAppId])
+    if (appId) box.current?.focus()
+  }, [appId])
   useEffect(() => {
     if (!conns.length) return
     let live = true
@@ -50,19 +44,7 @@ export function Home({ backend, apps, dashboards, conns, onStart, onNewApp, pref
     }
   }, [backend, conns.length])
 
-  // apps, most recently edited first
-  const cards = useMemo(
-    () =>
-      apps
-        .map((a) => {
-          const ds = dashboards.filter((d) => d.app_id === a.id)
-          const last = ds.map((d) => d.updated_at).sort().at(-1) ?? null
-          return { a, ds, last }
-        })
-        .sort((x, y) => (y.last ?? "").localeCompare(x.last ?? "")),
-    [apps, dashboards],
-  )
-  const target = apps.find((a) => a.id === appId) ?? cards[0]?.a ?? null
+  const target = appId ? (apps.find((a) => a.id === appId) ?? null) : null
   const ready = conns.length > 0 && picked.length > 0
   const submit = () => {
     const t = text.trim()
@@ -82,6 +64,14 @@ export function Home({ backend, apps, dashboards, conns, onStart, onNewApp, pref
         <p className="text-muted-foreground mt-3 max-w-xl text-base text-balance">
           Ceritakan dashboard yang kamu mau, atau tanyakan sesuatu soal datamu. Dashy menyusunnya dari koneksi datamu.
         </p>
+        {target ? (
+          <div className="bg-background/70 text-muted-foreground mt-4 inline-flex items-center gap-2 rounded-full border py-1 pr-1 pl-3 text-xs backdrop-blur">
+            Dashboard baru masuk ke <b className="text-foreground font-medium">{target.name}</b>
+            <a href="#" className="hover:bg-accent hover:text-foreground rounded-full p-1" aria-label="Buat sebagai app baru">
+              <XIcon className="size-3" />
+            </a>
+          </div>
+        ) : null}
 
         <form
           className="bg-card focus-within:ring-ring/30 mt-10 w-full rounded-2xl border p-3 text-left shadow-lg shadow-black/5 transition focus-within:ring-4"
@@ -133,32 +123,6 @@ export function Home({ backend, apps, dashboards, conns, onStart, onNewApp, pref
             >
               <PlusIcon className="size-3.5" /> {conns.length ? "Tambah" : "Tambah sumber data"}
             </a>
-            {apps.length ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="ghost" size="sm" className="text-muted-foreground rounded-full">
-                    <FolderIcon />
-                    <span className="max-w-40 truncate">{target?.name}</span>
-                    <ChevronDownIcon className="opacity-60" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-56">
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>Simpan di app</DropdownMenuLabel>
-                  </DropdownMenuGroup>
-                  {apps.map((a) => (
-                    <DropdownMenuItem key={a.id} onSelect={() => setAppId(a.id)}>
-                      <FolderIcon /> <span className="truncate">{a.name}</span>
-                      {a.id === target?.id ? <CheckIcon className="ml-auto" /> : null}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={onNewApp}>
-                    <PlusIcon /> App baru
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
             <Button type="submit" size="icon" className="ml-auto size-9 rounded-full" disabled={!text.trim() || !ready} aria-label="Kirim">
               <ArrowUpIcon />
             </Button>
