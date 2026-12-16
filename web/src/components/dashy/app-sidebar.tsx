@@ -198,7 +198,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                     </SidebarMenuButton>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <SidebarMenuAction showOnHover className="right-7" aria-label={`Aksi untuk ${a.name}`}>
+                        <SidebarMenuAction showOnHover aria-label={`Aksi untuk ${a.name}`}>
                           <MoreHorizontalIcon />
                         </SidebarMenuAction>
                       </DropdownMenuTrigger>
