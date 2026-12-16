@@ -1,6 +1,7 @@
 // Sample apps and dashboards for the demo (GitHub Pages): same spec format as live,
 // with each widget's rows stored next to it instead of fetched by SQL.
 import type { Backend } from "./api"
+import { tr } from "./i18n"
 import type { App, Dashboard, Format, Widget, WidgetData } from "./types"
 
 type DemoWidget = Omit<Widget, "connection_id" | "columns" | "format" | "span" | "target" | "subtitle"> & {
@@ -220,7 +221,7 @@ const toDashboard = (d: DemoDash): Dashboard => ({
   },
 })
 
-const readOnly = () => Promise.reject(new Error("Ini mode demo. Buka versi live untuk mengubah data."))
+const readOnly = () => Promise.reject(new Error(tr("Ini mode demo. Buka versi live untuk mengubah data.", "This is demo mode. Open the live version to change data.")))
 const wait = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 120))
 
 export const demoBackend: Backend = {
@@ -271,6 +272,6 @@ export const demoBackend: Backend = {
     }),
   async build(_payload, onEvent) {
     await wait(null)
-    onEvent({ type: "text", text: "Ini mode demo, jadi Claude belum tersambung dan permintaan ini tidak diproses. Buka versi live di Vercel untuk membuat dashboard dari database kamu." })
+    onEvent({ type: "text", text: tr("Ini mode demo, jadi Claude belum tersambung dan permintaan ini tidak diproses. Buka versi live di Vercel untuk membuat dashboard dari database kamu.", "This is demo mode, so Claude isn't connected and this request wasn't processed. Open the live version on Vercel to build dashboards from your database.") })
   },
 }

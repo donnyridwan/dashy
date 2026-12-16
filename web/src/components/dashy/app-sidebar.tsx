@@ -60,6 +60,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import type { App, DashboardSummary } from "@/lib/types"
+import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 const TONES = ["bg-chart-1", "bg-chart-3", "bg-chart-4", "bg-chart-5", "bg-chart-2"]
@@ -87,6 +88,7 @@ interface Props {
 
 export function AppSidebar({ mode, apps, dashboards, connections, route, currentDash, theme, onTheme, onAction }: Props) {
   const { setOpenMobile, isMobile } = useSidebar()
+  const t = useT()
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [q, setQ] = useState("")
   const [naming, setNaming] = useState<null | { kind: "new-app" | "rename-app" | "rename-dash"; id?: string; value: string }>(null)
@@ -160,7 +162,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                 <span className="bg-foreground text-background flex size-8 items-center justify-center rounded-lg text-sm font-semibold">D</span>
                 <span className="grid min-w-0 flex-1 text-left leading-tight">
                   <span className="truncate text-sm font-semibold">Dashy</span>
-                  <span className="text-sidebar-foreground/70 truncate text-xs">{mode === "live" ? "Workspace Donny" : "Demo · data contoh"}</span>
+                  <span className="text-sidebar-foreground/70 truncate text-xs">{mode === "live" ? "Workspace Donny" : t("Demo · data contoh", "Demo · sample data")}</span>
                 </span>
               </a>
             </SidebarMenuButton>
@@ -173,9 +175,9 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setQ("")}
-            placeholder="Cari dashboard…"
+            placeholder={t("Cari dashboard…", "Search dashboards…")}
             className="bg-background h-8 pr-10 pl-8 shadow-xs"
-            aria-label="Cari dashboard"
+            aria-label={t("Cari dashboard", "Search dashboards")}
           />
           <Kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2">⌘K</Kbd>
         </div>
@@ -185,10 +187,10 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
         <SidebarGroup>
           <SidebarGroupLabel>Apps</SidebarGroupLabel>
           {/* opens Home; the app itself is created when Claude saves its first dashboard */}
-          <SidebarGroupAction asChild title="App baru">
+          <SidebarGroupAction asChild title={t("App baru", "New app")}>
             <a href="#" onClick={close}>
               <PlusIcon aria-hidden="true" />
-              <span className="sr-only">App baru</span>
+              <span className="sr-only">{t("App baru", "New app")}</span>
             </a>
           </SidebarGroupAction>
           <SidebarGroupContent>
@@ -204,7 +206,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                     </SidebarMenuButton>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <SidebarMenuAction showOnHover aria-label={`Aksi untuk ${a.name}`}>
+                        <SidebarMenuAction showOnHover aria-label={t(`Aksi untuk ${a.name}`, `Actions for ${a.name}`)}>
                           <MoreHorizontalIcon />
                         </SidebarMenuAction>
                       </DropdownMenuTrigger>
@@ -212,16 +214,16 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                         <DropdownMenuGroup>
                           <DropdownMenuItem asChild>
                             <a href={`#baru/${a.id}`} onClick={close}>
-                              <PlusIcon /> Dashboard baru
+                              <PlusIcon /> {t("Dashboard baru", "New dashboard")}
                             </a>
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => setNaming({ kind: "rename-app", id: a.id, value: a.name })}>
-                            <PencilIcon /> Ganti nama
+                            <PencilIcon /> {t("Ganti nama", "Rename")}
                           </DropdownMenuItem>
                         </DropdownMenuGroup>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem variant="destructive" onSelect={() => setDeleting({ kind: "delete-app", id: a.id, name: a.name })}>
-                          <TrashIcon /> Hapus app
+                          <TrashIcon /> {t("Hapus app", "Delete app")}
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -238,7 +240,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                               <DropdownMenuTrigger asChild>
                                 <button
                                   type="button"
-                                  aria-label={`Aksi untuk ${d.title}`}
+                                  aria-label={t(`Aksi untuk ${d.title}`, `Actions for ${d.title}`)}
                                   className="text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[state=open]:bg-sidebar-accent absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-md opacity-100 md:opacity-0 md:group-focus-within/dash:opacity-100 md:group-hover/dash:opacity-100 md:data-[state=open]:opacity-100 [&>svg]:size-4"
                                 >
                                   <MoreHorizontalIcon />
@@ -246,11 +248,11 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                               </DropdownMenuTrigger>
                               <DropdownMenuContent side="right" align="start" className="w-44">
                                 <DropdownMenuItem onSelect={() => setNaming({ kind: "rename-dash", id: d.id, value: d.title })}>
-                                  <PencilIcon /> Ganti nama
+                                  <PencilIcon /> {t("Ganti nama", "Rename")}
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem variant="destructive" onSelect={() => setDeleting({ kind: "delete-dash", id: d.id, name: d.title })}>
-                                  <TrashIcon /> Hapus dashboard
+                                  <TrashIcon /> {t("Hapus dashboard", "Delete dashboard")}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -259,7 +261,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                         <SidebarMenuSubItem>
                           <SidebarMenuSubButton asChild isActive={route === "baru/" + a.id} className="text-muted-foreground">
                             <a href={`#baru/${a.id}`} onClick={close}>
-                              <PlusIcon /> <span>{ds.length ? "Dashboard baru" : "Buat dashboard pertama"}</span>
+                              <PlusIcon /> <span>{ds.length ? t("Dashboard baru", "New dashboard") : t("Buat dashboard pertama", "Create the first dashboard")}</span>
                             </a>
                           </SidebarMenuSubButton>
                         </SidebarMenuSubItem>
@@ -272,12 +274,12 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild className="text-muted-foreground">
                     <a href="#" onClick={close}>
-                      <PlusIcon /> <span>Buat app pertama</span>
+                      <PlusIcon /> <span>{t("Buat app pertama", "Create your first app")}</span>
                     </a>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ) : null}
-              {query && !visible.length ? <p className="text-muted-foreground px-2 py-1.5 text-xs">Tidak ada yang cocok.</p> : null}
+              {query && !visible.length ? <p className="text-muted-foreground px-2 py-1.5 text-xs">{t("Tidak ada yang cocok.", "No matches.")}</p> : null}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -288,14 +290,14 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="sm" isActive={route === "koneksi"} className="text-sidebar-foreground/80">
               <a href="#koneksi" onClick={close}>
-                <DatabaseIcon /> <span>Koneksi data</span>
+                <DatabaseIcon /> <span>{t("Koneksi data", "Data connections")}</span>
               </a>
             </SidebarMenuButton>
             {connections ? <SidebarMenuBadge>{connections}</SidebarMenuBadge> : null}
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton size="sm" className="text-sidebar-foreground/80" onClick={() => onTheme(theme === "dark" ? "light" : "dark")}>
-              {theme === "dark" ? <SunIcon /> : <MoonIcon />} <span>{theme === "dark" ? "Mode terang" : "Mode gelap"}</span>
+              {theme === "dark" ? <SunIcon /> : <MoonIcon />} <span>{theme === "dark" ? t("Mode terang", "Light mode") : t("Mode gelap", "Dark mode")}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -310,21 +312,21 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                   </Avatar>
                   <span className="grid min-w-0 flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">Donny Ridwan</span>
-                    <span className="text-sidebar-foreground/70 truncate text-xs">{mode === "live" ? "Mode live" : "Mode demo"}</span>
+                    <span className="text-sidebar-foreground/70 truncate text-xs">{mode === "live" ? t("Mode live", "Live mode") : t("Mode demo", "Demo mode")}</span>
                   </span>
                   <MoreHorizontalIcon className="ml-auto opacity-60" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent side={isMobile ? "top" : "right"} align="end" className="w-52">
                 <DropdownMenuGroup>
-                  <DropdownMenuLabel>Tema</DropdownMenuLabel>
+                  <DropdownMenuLabel>{t("Tema", "Theme")}</DropdownMenuLabel>
                 </DropdownMenuGroup>
                 <DropdownMenuGroup>
                   {(
                     [
-                      ["light", "Terang", SunIcon],
-                      ["dark", "Gelap", MoonIcon],
-                      ["system", "Ikuti sistem", MonitorIcon],
+                      ["light", t("Terang", "Light"), SunIcon],
+                      ["dark", t("Gelap", "Dark"), MoonIcon],
+                      ["system", t("Ikuti sistem", "System"), MonitorIcon],
                     ] as const
                   ).map(([v, label, Icon]) => (
                     <DropdownMenuItem key={v} onSelect={() => onTheme(v)} className={cn(theme === v && "bg-accent")}>
@@ -335,7 +337,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
                   <a href="#koneksi" onClick={close}>
-                    <LayoutDashboardIcon /> Koneksi data
+                    <LayoutDashboardIcon /> {t("Koneksi data", "Data connections")}
                   </a>
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -354,28 +356,28 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
             className="grid gap-4"
           >
             <DialogHeader>
-              <DialogTitle>{naming?.kind === "new-app" ? "App baru" : naming?.kind === "rename-app" ? "Ganti nama app" : "Ganti nama dashboard"}</DialogTitle>
+              <DialogTitle>{naming?.kind === "new-app" ? t("App baru", "New app") : naming?.kind === "rename-app" ? t("Ganti nama app", "Rename app") : t("Ganti nama dashboard", "Rename dashboard")}</DialogTitle>
               <DialogDescription>
-                {naming?.kind === "new-app" ? "App mengelompokkan beberapa dashboard, misalnya per bisnis atau per tim." : "Nama baru langsung tersimpan."}
+                {naming?.kind === "new-app" ? t("App mengelompokkan beberapa dashboard, misalnya per bisnis atau per tim.", "An app groups dashboards, for example per business or per team.") : t("Nama baru langsung tersimpan.", "The new name is saved right away.")}
               </DialogDescription>
             </DialogHeader>
             <Field>
-              <FieldLabel htmlFor="nm">Nama</FieldLabel>
+              <FieldLabel htmlFor="nm">{t("Nama", "Name")}</FieldLabel>
               <Input
                 id="nm"
                 autoFocus
                 value={naming?.value ?? ""}
                 onChange={(e) => setNaming((n) => (n ? { ...n, value: e.target.value } : n))}
-                placeholder={naming?.kind === "new-app" ? "mis. Toko Online" : "Nama"}
+                placeholder={naming?.kind === "new-app" ? t("mis. Toko Online", "e.g. Online Shop") : t("Nama", "Name")}
                 maxLength={120}
               />
             </Field>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setNaming(null)}>
-                Batal
+                {t("Batal", "Cancel")}
               </Button>
               <Button type="submit" disabled={busy || !naming?.value.trim()}>
-                {naming?.kind === "new-app" ? "Buat app" : "Simpan"}
+                {naming?.kind === "new-app" ? t("Buat app", "Create app") : t("Simpan", "Save")}
               </Button>
             </DialogFooter>
           </form>
@@ -385,15 +387,15 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Hapus “{deleting?.name}”?</AlertDialogTitle>
+            <AlertDialogTitle>{t("Hapus", "Delete")} “{deleting?.name}”?</AlertDialogTitle>
             <AlertDialogDescription>
               {deleting?.kind === "delete-app"
-                ? "App ini dan semua dashboard di dalamnya akan dihapus. Database kamu tidak tersentuh."
-                : "Dashboard dan riwayat versinya akan dihapus. Database kamu tidak tersentuh."}
+                ? t("App ini dan semua dashboard di dalamnya akan dihapus. Database kamu tidak tersentuh.", "This app and all its dashboards will be deleted. Your database is not touched.")
+                : t("Dashboard dan riwayat versinya akan dihapus. Database kamu tidak tersentuh.", "The dashboard and its version history will be deleted. Your database is not touched.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogCancel>{t("Batal", "Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={busy}
@@ -402,7 +404,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                 void confirmDelete()
               }}
             >
-              Hapus
+              {t("Hapus", "Delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

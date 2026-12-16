@@ -39,6 +39,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { Backend } from "@/lib/api"
 import { columnFormat, fmtFull, fmtLabel, fmtv, isNum, num } from "@/lib/format"
 import type { Dashboard, Format, Widget, WidgetData } from "@/lib/types"
+import { tr, useLang } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)", "var(--chart-7)", "var(--chart-8)"]
@@ -74,27 +75,27 @@ function WidgetMenu({ w, onReload, onAsk }: { w: Widget; onReload: () => void; o
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground -me-1" aria-label={`Opsi ${w.title}`}>
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground -me-1" aria-label={tr(`Opsi ${w.title}`, `Options for ${w.title}`)}>
             <MoreHorizontalIcon />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuGroup>
-            <DropdownMenuItem onSelect={() => onAsk(`Ubah widget "${w.title}": `)}>
-              <SparklesIcon /> Ubah dengan Dashy
+            <DropdownMenuItem onSelect={() => onAsk(tr(`Ubah widget "${w.title}": `, `Change the widget "${w.title}": `))}>
+              <SparklesIcon /> {tr("Ubah dengan Dashy", "Change with Dashy")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onReload}>
-              <RefreshCwIcon /> Muat ulang data
+              <RefreshCwIcon /> {tr("Muat ulang data", "Reload data")}
             </DropdownMenuItem>
             {w.sql ? (
               <DropdownMenuItem onSelect={() => setSql(true)}>
-                <CodeIcon /> Lihat query
+                <CodeIcon /> {tr("Lihat query", "View query")}
               </DropdownMenuItem>
             ) : null}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => onAsk(`Hapus widget "${w.title}" dari dashboard ini.`)}>
-            <TrashIcon /> Minta hapus widget
+          <DropdownMenuItem variant="destructive" onSelect={() => onAsk(tr(`Hapus widget "${w.title}" dari dashboard ini.`, `Remove the widget "${w.title}" from this dashboard.`))}>
+            <TrashIcon /> {tr("Minta hapus widget", "Ask to remove widget")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -103,7 +104,7 @@ function WidgetMenu({ w, onReload, onAsk }: { w: Widget; onReload: () => void; o
           <DialogContent className="sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>{w.title}</DialogTitle>
-              <DialogDescription>Query baca yang dijalankan untuk widget ini.</DialogDescription>
+              <DialogDescription>{tr("Query baca yang dijalankan untuk widget ini.", "The read query this widget runs.")}</DialogDescription>
             </DialogHeader>
             <pre className="bg-muted max-h-[60vh] overflow-auto rounded-lg p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">{w.sql}</pre>
           </DialogContent>
@@ -167,8 +168,8 @@ function WidgetFrame({
   const ok = load.state === "ok" && load.data.rows.length > 0
   let body = children
   if (load.state === "loading") body = <Skeleton className="h-[220px] w-full rounded-lg" />
-  else if (load.state === "error") body = <Empty tone="error">Query gagal: {load.message}</Empty>
-  else if (!ok) body = <Empty>Query berjalan, tapi tidak ada baris untuk ditampilkan.</Empty>
+  else if (load.state === "error") body = <Empty tone="error">{tr("Query gagal:", "Query failed:")} {load.message}</Empty>
+  else if (!ok) body = <Empty>{tr("Query berjalan, tapi tidak ada baris untuk ditampilkan.", "The query ran but returned no rows to show.")}</Empty>
   return (
     <Frame spacing="sm" className={cn("@container/w min-w-0", className)}>
       <FrameHeader className="min-h-10 flex-row items-center gap-3">
@@ -205,7 +206,7 @@ function StatCell({ backend, dash, w, k, nonce }: { backend: Backend; dash: Dash
   let note: ReactNode = null
   if (load.state === "error") {
     value = <span className="text-muted-foreground">—</span>
-    note = <span className="text-destructive">Query gagal</span>
+    note = <span className="text-destructive">{tr("Query gagal", "Query failed")}</span>
   }
   if (load.state === "ok") {
     const { columns, rows } = load.data
@@ -300,7 +301,7 @@ function lineModel(w: Widget, d: WidgetData) {
 
 function LineBody({ m }: { m: ReturnType<typeof lineModel> }) {
   const { series, data, first, config, w } = m
-  if (!series.length || !first.length) return <Empty>Query tidak punya kolom angka untuk digambar.</Empty>
+  if (!series.length || !first.length) return <Empty>{tr("Query tidak punya kolom angka untuk digambar.", "The query has no numeric column to plot.")}</Empty>
   const vals = data.flatMap((o) => series.map((_, k) => o["s" + k] as number | null)).filter((v): v is number => v != null)
   if (w.target != null) vals.push(w.target)
   const yw = axisWidth([fmtv(Math.max(...vals, 0), w.format), fmtv(Math.min(...vals, 0), w.format)])
@@ -312,7 +313,7 @@ function LineBody({ m }: { m: ReturnType<typeof lineModel> }) {
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
-          <div className="text-muted-foreground truncate text-xs">{series[0].replace(/_/g, " ")} · terakhir</div>
+          <div className="text-muted-foreground truncate text-xs">{series[0].replace(/_/g, " ")} · {tr("terakhir", "latest")}</div>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(last, w.format)}</span>
             {change != null && Number.isFinite(change) ? (
@@ -329,7 +330,7 @@ function LineBody({ m }: { m: ReturnType<typeof lineModel> }) {
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            Maks <b className="text-foreground font-medium tabular-nums">{fmtv(Math.max(...first), w.format)}</b>
+            {tr("Maks", "Max")} <b className="text-foreground font-medium tabular-nums">{fmtv(Math.max(...first), w.format)}</b>
           </span>
         </div>
       </div>
@@ -579,6 +580,7 @@ function TableFrame({ w, load, onReload, onAsk, className }: { w: Widget; load: 
   const [q, setQ] = useState("")
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 })
   const [sorting, setSorting] = useState<SortingState>([])
+  const { lang } = useLang()
   const numericCols = useMemo(() => new Set(d.columns.filter((c) => d.rows.some((r) => isNum(r[c])) && d.rows.every((r) => r[c] == null || isNum(r[c])))), [d])
   const data = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -617,7 +619,9 @@ function TableFrame({ w, load, onReload, onAsk, className }: { w: Widget; load: 
           enableSorting: true,
         } as ColumnDef<DataGridFeatures, Record<string, unknown>>
       }),
-    [d, numericCols, w.columns, w.format],
+    // lang: cells format numbers and dates in the UI language
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [d, numericCols, w.columns, w.format, lang],
   )
 
   const table = useTable({
@@ -632,7 +636,7 @@ function TableFrame({ w, load, onReload, onAsk, className }: { w: Widget; load: 
   })
 
   return (
-    <DataGrid table={table} recordCount={data.length} emptyMessage="Tidak ada baris yang cocok" tableLayout={{ headerBackground: true, width: "auto" }}>
+    <DataGrid table={table} recordCount={data.length} emptyMessage={tr("Tidak ada baris yang cocok", "No matching rows")} tableLayout={{ headerBackground: true, width: "auto" }}>
       <WidgetFrame
         w={w}
         load={load}
@@ -644,15 +648,15 @@ function TableFrame({ w, load, onReload, onAsk, className }: { w: Widget; load: 
           d.rows.length > 6 ? (
             <div className="relative hidden w-44 @md/w:block">
               <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari…" className="bg-background h-7 pl-8 text-xs" aria-label={`Cari di ${w.title}`} />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Cari…", "Search…")} className="bg-background h-7 pl-8 text-xs" aria-label={tr(`Cari di ${w.title}`, `Search in ${w.title}`)} />
             </div>
           ) : (
-            <span className="text-muted-foreground text-xs tabular-nums">{d.rows.length} baris</span>
+            <span className="text-muted-foreground text-xs tabular-nums">{d.rows.length} {tr("baris", d.rows.length === 1 ? "row" : "rows")}</span>
           )
         }
         footer={
           data.length > 10 ? (
-            <DataGridPagination rowsPerPageLabel="Baris per halaman" info="{from}–{to} dari {count}" previousPageLabel="Sebelumnya" nextPageLabel="Berikutnya" sizes={[10, 25, 50]} />
+            <DataGridPagination rowsPerPageLabel={tr("Baris per halaman", "Rows per page")} info={tr("{from}–{to} dari {count}", "{from}–{to} of {count}")} previousPageLabel={tr("Sebelumnya", "Previous")} nextPageLabel={tr("Berikutnya", "Next")} sizes={[10, 25, 50]} />
           ) : null
         }
       >

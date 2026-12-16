@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast, Toaster } from "sonner"
 import {
   DatabaseIcon,
+  CheckIcon,
+  ChevronDownIcon,
   HistoryIcon,
+  LanguagesIcon,
   InfoIcon,
   LayoutDashboardIcon,
   PlusIcon,
@@ -35,6 +38,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -42,6 +46,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import type React from "react"
 import { detect, type Backend } from "@/lib/api"
 import { relTime } from "@/lib/format"
+import { getLang, tr, useLang } from "@/lib/i18n"
 import type { App as AppT, Connection, Dashboard, DashboardSummary, Health } from "@/lib/types"
 
 /* ------------------------------------------------------------------ small hooks */
@@ -107,6 +112,7 @@ type View =
   | { kind: "dash"; id: string }
 
 export function App() {
+  useLang() // re-render everything when the language changes
   const [backend, setBackend] = useState<Backend | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
   const [apps, setApps] = useState<AppT[]>([])
@@ -182,7 +188,7 @@ export function App() {
       if (!backend) return
       const token = ++resetToken.current
       if (!conns.length) {
-        setMessages([{ kind: "intro", text: "Belum ada sumber data. Tambahkan koneksi di halaman Koneksi data dulu." }])
+        setMessages([{ kind: "intro", text: tr("Belum ada sumber data. Tambahkan koneksi di halaman Koneksi data dulu.", "No data source yet. Add a connection under Data connections first.") }])
         return
       }
       setMessages([
@@ -190,10 +196,14 @@ export function App() {
           kind: "intro",
           text: d ? (
             <>
-              Tanya apa saja soal data di <b className="text-foreground font-medium">{d.title}</b>, atau minta widget ditambah, diganti, atau dihapus.
+              {tr("Tanya apa saja soal data di", "Ask anything about the data in")} <b className="text-foreground font-medium">{d.title}</b>
+              {tr(", atau minta widget ditambah, diganti, atau dihapus.", ", or ask to add, change or remove widgets.")}
             </>
           ) : (
-            "Tanya apa saja soal datamu, atau ceritakan dashboard yang kamu mau. Claude melihat tabel kamu dulu dan hanya menjalankan query baca."
+            tr(
+              "Tanya apa saja soal datamu, atau ceritakan dashboard yang kamu mau. Claude melihat tabel kamu dulu dan hanya menjalankan query baca.",
+              "Ask anything about your data, or describe the dashboard you want. Claude looks at your tables first and only runs read queries.",
+            )
           ),
         },
         { kind: "loading-suggestions" },
@@ -208,9 +218,9 @@ export function App() {
         for (let k = 0; k < 4; k++) for (const c of cs) if (c[key][k] && picks.length < 4) picks.push({ ...c[key][k], from: c.name })
         next = picks.length
           ? { kind: "suggestions", from: [...new Set(picks.map((p) => p.from))].join(", "), items: picks }
-          : { kind: "intro", text: "Belum ada saran untuk database ini. Tulis saja permintaanmu." }
+          : { kind: "intro", text: tr("Belum ada saran untuk database ini. Tulis saja permintaanmu.", "No suggestions for this database yet. Just write your request.") }
       } catch {
-        const items = (d ? ["Tambahkan perbandingan dengan bulan lalu", "Tambahkan tabel 10 data teratas"] : ["Lihat tabel apa saja yang ada dan sarankan dashboard"]).map((t) => ({ label: t, prompt: t }))
+        const items = (d ? [tr("Tambahkan perbandingan dengan bulan lalu", "Add a comparison with last month"), tr("Tambahkan tabel 10 data teratas", "Add a table of the top 10")] : [tr("Lihat tabel apa saja yang ada dan sarankan dashboard", "Look at the tables and suggest a dashboard")]).map((t) => ({ label: t, prompt: t }))
         next = { kind: "suggestions", from: "Dashy", items }
       }
       if (token !== resetToken.current) return
@@ -280,7 +290,7 @@ export function App() {
     if (!text || busy || !backend) return
     setBusy(true)
     if (textArg === undefined) setPrompt("")
-    setMessages((m) => [...m.filter((x) => x.kind !== "suggestions" && x.kind !== "loading-suggestions"), { kind: "user", text }, { kind: "status", text: "Membaca permintaan…", done: false }])
+    setMessages((m) => [...m.filter((x) => x.kind !== "suggestions" && x.kind !== "loading-suggestions"), { kind: "user", text }, { kind: "status", text: tr("Membaca permintaan…", "Reading the request…"), done: false }])
     let steps = 0
     let saved: string | null = null
     const setStatus = (t: string, done = false) =>
@@ -306,25 +316,26 @@ export function App() {
           dashboard_id: view.kind === "dash" ? (dash?.id ?? null) : null,
           app_id: view.kind === "dash" ? (appOfDash?.id ?? null) : view.kind === "new" ? view.appId : null,
           ...(connectionIds?.length ? { connection_ids: connectionIds } : {}),
+          lang: getLang(),
         },
         (ev) => {
           if (ev.type === "chat") chatId.current = ev.chat_id
-          if (ev.type === "tool") setStatus(`${ev.label} · ${++steps} langkah`)
+          if (ev.type === "tool") setStatus(`${ev.label} · ${++steps} ${tr("langkah", "steps")}`)
           if (ev.type === "text") push({ kind: "assistant", text: ev.text })
           if (ev.type === "error") push({ kind: "error", text: ev.message })
           if (ev.type === "saved") saved = ev.dashboard_id
         },
       )
-      if (steps) setStatus(`Di balik layar · ${steps} langkah selesai`, true)
+      if (steps) setStatus(tr(`Di balik layar · ${steps} langkah selesai`, `Behind the scenes · ${steps} steps done`), true)
       else setMessages((m) => m.filter((x) => !(x.kind === "status" && !x.done)))
       if (saved) {
         await refresh()
         if (location.hash === "#d/" + saved) setNonce((n) => n + 1)
         else location.hash = "#d/" + saved
-        say("Dashboard tersimpan")
+        say(tr("Dashboard tersimpan", "Dashboard saved"))
       }
     } catch (e) {
-      setMessages((m) => [...m.filter((x) => !(x.kind === "status" && !x.done)), { kind: "error", text: "Gagal: " + (e as Error).message }])
+      setMessages((m) => [...m.filter((x) => !(x.kind === "status" && !x.done)), { kind: "error", text: tr("Gagal: ", "Failed: ") + (e as Error).message }])
     } finally {
       setBusy(false)
     }
@@ -338,7 +349,7 @@ export function App() {
         await refresh()
         // back to Home with the new app picked, so the first dashboard starts from the composer
         location.hash = ""
-        say(`App “${app.name}” dibuat. Ganti namanya kapan saja lewat menu … di sidebar.`)
+        say(tr(`App “${app.name}” dibuat. Ganti namanya kapan saja lewat menu … di sidebar.`, `App “${app.name}” created. Rename it any time from its … menu in the sidebar.`))
         return
       }
       if (a.kind === "rename-app") await backend.renameApp(a.id, a.name)
@@ -348,7 +359,7 @@ export function App() {
         if (a.kind === "delete-app") await backend.deleteApp(a.id)
         else await backend.deleteDashboard(a.id)
         await refresh()
-        say(a.kind === "delete-app" ? "App dihapus" : "Dashboard dihapus")
+        say(a.kind === "delete-app" ? tr("App dihapus", "App deleted") : tr("Dashboard dihapus", "Dashboard deleted"))
         if (dash && gone.includes(dash.id)) {
           setDash(null)
           location.hash = ""
@@ -369,7 +380,7 @@ export function App() {
       await backend.undo(dash.id)
       await refresh()
       setNonce((n) => n + 1)
-      say("Versi sebelumnya dikembalikan")
+      say(tr("Versi sebelumnya dikembalikan", "Previous version restored"))
     } catch (e) {
       say((e as Error).message, "error")
     }
@@ -380,7 +391,7 @@ export function App() {
   if (view.kind === "boot")
     return (
       <div className="text-muted-foreground flex min-h-svh items-center justify-center gap-2 text-sm">
-        <Spinner /> Memuat Dashy…
+        <Spinner /> {tr("Memuat Dashy…", "Loading Dashy…")}
       </div>
     )
 
@@ -388,16 +399,16 @@ export function App() {
 
   const crumbs =
     view.kind === "conn"
-      ? ["Koneksi data"]
+      ? [tr("Koneksi data", "Data connections")]
       : view.kind === "new"
         ? view.appId
-          ? [apps.find((a) => a.id === view.appId)?.name ?? "Dashy", "Dashboard baru"]
-          : ["App baru"]
+          ? [apps.find((a) => a.id === view.appId)?.name ?? "Dashy", tr("Dashboard baru", "New dashboard")]
+          : [tr("App baru", "New app")]
         : view.kind === "dash" && dash
           ? [appOfDash?.name ?? dash.app_name ?? "Dashy", dash.title]
-          : ["Beranda"]
+          : [tr("Beranda", "Home")]
 
-  const panelTitle = view.kind === "dash" && dash ? dash.title : view.kind === "new" ? "Dashboard baru" : "Dashy"
+  const panelTitle = view.kind === "dash" && dash ? dash.title : view.kind === "new" ? tr("Dashboard baru", "New dashboard") : "Dashy"
   const panelEl = (
     <BuildPanel
       title={panelTitle}
@@ -451,20 +462,21 @@ export function App() {
               {view.kind === "dash" && dash ? (
                 <>
                   {dash.version > 1 && wideEnough ? (
-                    <IconAction label="Kembalikan versi sebelumnya" onClick={() => setUndoAsk(true)}>
+                    <IconAction label={tr("Kembalikan versi sebelumnya", "Restore the previous version")} onClick={() => setUndoAsk(true)}>
                       <HistoryIcon />
                     </IconAction>
                   ) : null}
-                  <IconAction label="Muat ulang data" onClick={() => setNonce((n) => n + 1)}>
+                  <IconAction label={tr("Muat ulang data", "Reload data")} onClick={() => setNonce((n) => n + 1)}>
                     <RefreshCwIcon />
                   </IconAction>
                 </>
               ) : null}
               {view.kind !== "conn" && view.kind !== "home" && !(panel && wide) ? (
                 <Button size="sm" className="ml-1" onClick={() => openBuild()}>
-                  <SparklesIcon /> Build
+                  <SparklesIcon /> {tr("Build", "Build")}
                 </Button>
               ) : null}
+              <LanguageMenu />
             </div>
           </header>
 
@@ -478,12 +490,12 @@ export function App() {
                     <EmptyMedia variant="icon">
                       <TriangleAlertIcon />
                     </EmptyMedia>
-                    <EmptyTitle>Dashboard tidak bisa dimuat</EmptyTitle>
+                    <EmptyTitle>{tr("Dashboard tidak bisa dimuat", "The dashboard could not be loaded")}</EmptyTitle>
                     <EmptyDescription>{dashErr}</EmptyDescription>
                   </EmptyHeader>
                   <EmptyContent>
                     <Button variant="outline" onClick={() => setNonce((n) => n + 1)}>
-                      <RefreshCwIcon /> Coba lagi
+                      <RefreshCwIcon /> {tr("Coba lagi", "Try again")}
                     </Button>
                   </EmptyContent>
                 </Empty>
@@ -500,22 +512,25 @@ export function App() {
                   <EmptyMedia variant="icon">
                     <SparklesIcon />
                   </EmptyMedia>
-                  <EmptyTitle>Dashboard baru</EmptyTitle>
+                  <EmptyTitle>{tr("Dashboard baru", "New dashboard")}</EmptyTitle>
                   <EmptyDescription>
                     {conns.length
-                      ? "Tulis di panel Build apa yang mau kamu lihat, misalnya “pendapatan per bulan dan pelanggan teratas”. Dashboard muncul di sini setelah Claude menyimpannya."
-                      : "Belum ada sumber data. Tambahkan koneksi dulu di halaman Koneksi data."}
+                      ? tr(
+                          "Tulis di panel Build apa yang mau kamu lihat, misalnya “pendapatan per bulan dan pelanggan teratas”. Dashboard muncul di sini setelah Claude menyimpannya.",
+                          "Write in the Build panel what you want to see, for example “revenue per month and top customers”. The dashboard appears here once Claude saves it.",
+                        )
+                      : tr("Belum ada sumber data. Tambahkan koneksi dulu di halaman Koneksi data.", "No data source yet. Add a connection under Data connections first.")}
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
                   {conns.length ? (
                     <Button onClick={() => openBuild()}>
-                      <SparklesIcon /> Buka panel Build
+                      <SparklesIcon /> {tr("Buka panel Build", "Open the Build panel")}
                     </Button>
                   ) : (
                     <Button asChild>
                       <a href="#koneksi">
-                        <DatabaseIcon /> Buka Koneksi data
+                        <DatabaseIcon /> {tr("Buka Koneksi data", "Open Data connections")}
                       </a>
                     </Button>
                   )}
@@ -547,8 +562,8 @@ export function App() {
         ) : (
           <Sheet open={panel} onOpenChange={setPanel}>
             <SheetContent side="right" showCloseButton={false} className="w-full gap-0 p-0 data-[side=right]:w-full sm:data-[side=right]:max-w-md">
-              <SheetTitle className="sr-only">Tanya & build dengan Claude</SheetTitle>
-              <SheetDescription className="sr-only">Tanya soal data atau minta Claude membuat dan mengubah dashboard</SheetDescription>
+              <SheetTitle className="sr-only">{tr("Tanya & build dengan Claude", "Ask & build with Claude")}</SheetTitle>
+              <SheetDescription className="sr-only">{tr("Tanya soal data atau minta Claude membuat dan mengubah dashboard", "Ask about your data or have Claude build and change dashboards")}</SheetDescription>
               {panelEl}
             </SheetContent>
           </Sheet>
@@ -557,18 +572,47 @@ export function App() {
         <AlertDialog open={undoAsk} onOpenChange={setUndoAsk}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Kembalikan versi sebelumnya?</AlertDialogTitle>
-              <AlertDialogDescription>Dashboard kembali ke susunan sebelum perubahan terakhir. Versi sekarang tetap tersimpan di riwayat, jadi bisa dikembalikan lagi.</AlertDialogDescription>
+              <AlertDialogTitle>{tr("Kembalikan versi sebelumnya?", "Restore the previous version?")}</AlertDialogTitle>
+              <AlertDialogDescription>{tr("Dashboard kembali ke susunan sebelum perubahan terakhir. Versi sekarang tetap tersimpan di riwayat, jadi bisa dikembalikan lagi.", "The dashboard goes back to how it was before the last change. The current version stays in the history, so you can bring it back.")}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Batal</AlertDialogCancel>
-              <AlertDialogAction onClick={() => void undo()}>Kembalikan</AlertDialogAction>
+              <AlertDialogCancel>{tr("Batal", "Cancel")}</AlertDialogCancel>
+              <AlertDialogAction onClick={() => void undo()}>{tr("Kembalikan", "Restore")}</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
       </SidebarProvider>
       <Toaster theme={resolved} position="bottom-center" />
     </TooltipProvider>
+  )
+}
+
+/** Language switch at the right end of the header. */
+function LanguageMenu() {
+  const { lang, setLang } = useLang()
+  const opts = [
+    ["id", "Bahasa Indonesia", "ID"],
+    ["en", "English", "EN"],
+  ] as const
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" className="text-muted-foreground ml-1 gap-1.5 px-2" aria-label={tr("Ganti bahasa", "Change language")}>
+          <LanguagesIcon />
+          <span className="text-xs font-medium">{lang.toUpperCase()}</span>
+          <ChevronDownIcon className="size-3 opacity-60" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {opts.map(([v, label, short]) => (
+          <DropdownMenuItem key={v} onSelect={() => setLang(v)}>
+            <span className="text-muted-foreground w-6 text-xs font-medium">{short}</span>
+            {label}
+            {lang === v ? <CheckIcon className="ml-auto" /> : null}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -592,7 +636,7 @@ function AboutDashboard({ dash, conns }: { dash: Dashboard; conns: Connection[] 
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon-xs" className="text-muted-foreground shrink-0" aria-label="Tentang dashboard ini">
+        <Button variant="ghost" size="icon-xs" className="text-muted-foreground shrink-0" aria-label={tr("Tentang dashboard ini", "About this dashboard")}>
           <InfoIcon />
         </Button>
       </PopoverTrigger>
@@ -604,7 +648,7 @@ function AboutDashboard({ dash, conns }: { dash: Dashboard; conns: Connection[] 
           </FrameHeader>
           <FramePanel className="flex flex-col gap-3 text-xs">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-              <dt className="text-muted-foreground">Versi</dt>
+              <dt className="text-muted-foreground">{tr("Versi", "Version")}</dt>
               <dd>
                 {dash.version || 1}, {relTime(dash.updated_at)}
               </dd>
@@ -612,7 +656,7 @@ function AboutDashboard({ dash, conns }: { dash: Dashboard; conns: Connection[] 
               <dd>{count}</dd>
               {conns.length ? (
                 <>
-                  <dt className="text-muted-foreground">Sumber</dt>
+                  <dt className="text-muted-foreground">{tr("Sumber", "Sources")}</dt>
                   <dd>{conns.map((c) => c.name).join(", ")}</dd>
                 </>
               ) : null}
@@ -656,16 +700,19 @@ function DashSkeleton() {
 
 function SetupView({ health }: { health: Health }) {
   const rows: [string, string][] = [
-    ["DASHY_DATABASE_URL", "Database Postgres milik Dashy untuk menyimpan koneksi dan dashboard."],
-    ["DASHY_SECRET", "Kunci acak untuk mengenkripsi password database."],
-    ["ANTHROPIC_API_KEY", "API key Claude dari console.anthropic.com."],
+    ["DASHY_DATABASE_URL", tr("Database Postgres milik Dashy untuk menyimpan koneksi dan dashboard.", "Dashy's own Postgres database for connections and dashboards.")],
+    ["DASHY_SECRET", tr("Kunci acak untuk mengenkripsi password database.", "A random key that encrypts database passwords.")],
+    ["ANTHROPIC_API_KEY", tr("API key Claude dari console.anthropic.com.", "A Claude API key from console.anthropic.com.")],
   ]
   return (
     <div className="mx-auto flex min-h-svh max-w-2xl flex-col justify-center gap-6 p-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Setup Dashy</h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          Server Dashy sudah jalan, tapi beberapa environment variable belum diisi di Vercel (Project → Settings → Environment Variables). Setelah diisi, redeploy lalu muat ulang halaman ini.
+          {tr(
+            "Server Dashy sudah jalan, tapi beberapa environment variable belum diisi di Vercel (Project → Settings → Environment Variables). Setelah diisi, redeploy lalu muat ulang halaman ini.",
+            "The Dashy server is running, but some environment variables are not set in Vercel (Project → Settings → Environment Variables). Set them, redeploy, then reload this page.",
+          )}
         </p>
       </div>
       <ItemGroup className="gap-2">
@@ -675,7 +722,7 @@ function SetupView({ health }: { health: Health }) {
               <ItemTitle className="font-mono text-xs">
                 {k}
                 <Badge variant={health.env[k] ? "success-light" : "warning-light"} size="sm">
-                  {health.env[k] ? "Terisi" : "Belum"}
+                  {health.env[k] ? tr("Terisi", "Set") : tr("Belum", "Missing")}
                 </Badge>
               </ItemTitle>
               <ItemDescription>{d}</ItemDescription>
@@ -683,7 +730,7 @@ function SetupView({ health }: { health: Health }) {
           </div>
         ))}
       </ItemGroup>
-      {health.storage_error ? <p className="text-destructive text-sm">Penyimpanan belum bisa dipakai: {health.storage_error}</p> : null}
+      {health.storage_error ? <p className="text-destructive text-sm">{tr("Penyimpanan belum bisa dipakai:", "Storage is not usable yet:")} {health.storage_error}</p> : null}
     </div>
   )
 }

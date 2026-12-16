@@ -22,22 +22,31 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
 import type { Backend, NewConnection } from "@/lib/api"
+import { useT } from "@/lib/i18n"
 import type { Connection } from "@/lib/types"
 
 const CATALOG = [
-  { kind: "postgres", name: "Postgres", desc: "Database Postgres apa pun yang bisa diakses dari internet", on: true },
-  { kind: "supabase", name: "Supabase", desc: "Database Postgres di project Supabase", on: true },
-  { kind: "neon", name: "Neon", desc: "Database Postgres di project Neon", on: true },
-  { kind: "mysql", name: "MySQL", desc: "MySQL atau MariaDB", on: false },
-  { kind: "bigquery", name: "BigQuery", desc: "Gudang data Google", on: false },
-  { kind: "csv", name: "CSV / Excel", desc: "Unggah file sebagai tabel", on: false },
-]
+  { kind: "postgres", name: "Postgres", desc: ["Database Postgres apa pun yang bisa diakses dari internet", "Any Postgres database reachable from the internet"], on: true },
+  { kind: "supabase", name: "Supabase", desc: ["Database Postgres di project Supabase", "The Postgres database of a Supabase project"], on: true },
+  { kind: "neon", name: "Neon", desc: ["Database Postgres di project Neon", "The Postgres database of a Neon project"], on: true },
+  { kind: "mysql", name: "MySQL", desc: ["MySQL atau MariaDB", "MySQL or MariaDB"], on: false },
+  { kind: "bigquery", name: "BigQuery", desc: ["Gudang data Google", "Google's data warehouse"], on: false },
+  { kind: "csv", name: "CSV / Excel", desc: ["Unggah file sebagai tabel", "Upload a file as a table"], on: false },
+] as const
 const LABEL: Record<string, string> = { postgres: "Postgres", supabase: "Supabase", neon: "Neon" }
-const HINT: Record<string, string> = {
-  supabase:
+const HINT: Record<string, [string, string]> = {
+  supabase: [
     "Di Supabase, buka Connect lalu salin string Session pooler (alamat langsungnya hanya IPv6). Sertifikat Supabase memakai CA sendiri, jadi koneksi tetap terenkripsi tanpa pengecekan sertifikat.",
-  neon: "Di Neon, buka Connect lalu salin connection string. Pilih user yang hanya bisa membaca kalau ada.",
-  postgres: "Database harus bisa diakses dari internet. Koneksi diuji dulu sebelum disimpan.",
+    "In Supabase, open Connect and copy the Session pooler string (the direct address is IPv6 only). Supabase signs its certificates with its own CA, so the connection stays encrypted without a certificate check.",
+  ],
+  neon: [
+    "Di Neon, buka Connect lalu salin connection string. Pilih user yang hanya bisa membaca kalau ada.",
+    "In Neon, open Connect and copy the connection string. Pick a read-only user if you have one.",
+  ],
+  postgres: [
+    "Database harus bisa diakses dari internet. Koneksi diuji dulu sebelum disimpan.",
+    "The database must be reachable from the internet. The connection is tested before it is saved.",
+  ],
 }
 const READONLY_SQL = `create role dashy_reader login password 'ganti-password-ini';
 grant connect on database postgres to dashy_reader;
@@ -73,6 +82,7 @@ export function ConnectionsView({
   const [err, setErr] = useState("")
   const [busy, setBusy] = useState(false)
   const [del, setDel] = useState<Connection | null>(null)
+  const t = useT()
 
   const set = (k: keyof NewConnection | "url", v: string) => setForm((f) => (f ? { ...f, [k]: v } : f))
 
@@ -106,7 +116,7 @@ export function ConnectionsView({
       const r = await backend.addConnection(payload)
       setForm(null)
       await onChanged()
-      toast(r.warnings?.length ? "Tersambung. " + r.warnings[0] : "Tersambung dan tersimpan")
+      toast(r.warnings?.length ? t("Tersambung. ", "Connected. ") + r.warnings[0] : t("Tersambung dan tersimpan", "Connected and saved"))
     } catch (e) {
       setErr((e as Error).message)
     } finally {
@@ -121,7 +131,7 @@ export function ConnectionsView({
       await backend.deleteConnection(del.id)
       setDel(null)
       await onChanged()
-      toast("Koneksi dihapus")
+      toast(t("Koneksi dihapus", "Connection deleted"))
     } catch (e) {
       toast((e as Error).message, "error")
     } finally {
@@ -134,10 +144,10 @@ export function ConnectionsView({
       <Frame spacing="sm">
         <FrameHeader className="flex-row items-center gap-3">
           <div className="min-w-0 flex-1">
-            <FrameTitle className="font-medium">Koneksi kamu</FrameTitle>
-            <FrameDescription className="text-xs">Query baca saja. Password terenkripsi di server dan tidak pernah dikirim ke browser.</FrameDescription>
+            <FrameTitle className="font-medium">{t("Koneksi kamu", "Your connections")}</FrameTitle>
+            <FrameDescription className="text-xs">{t("Query baca saja. Password terenkripsi di server dan tidak pernah dikirim ke browser.", "Read-only queries. Passwords are encrypted on the server and never sent to the browser.")}</FrameDescription>
           </div>
-          <Badge variant="outline">{connections.length} sumber</Badge>
+          <Badge variant="outline">{connections.length} {t("sumber", connections.length === 1 ? "source" : "sources")}</Badge>
         </FrameHeader>
         <FramePanel className="p-0">
           {connections.length ? (
@@ -154,24 +164,24 @@ export function ConnectionsView({
                     </div>
                   </div>
                   <Badge variant="success-light" size="sm" className="hidden sm:inline-flex">
-                    Tersambung
+                    {t("Tersambung", "Connected")}
                   </Badge>
                   <Button variant="outline" size="sm" onClick={() => setDel(c)}>
-                    <TrashIcon /> <span className="hidden sm:inline">Hapus</span>
+                    <TrashIcon /> <span className="hidden sm:inline">{t("Hapus", "Delete")}</span>
                   </Button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-muted-foreground p-8 text-center text-sm">Belum ada koneksi. Pilih jenis database di bawah.</p>
+            <p className="text-muted-foreground p-8 text-center text-sm">{t("Belum ada koneksi. Pilih jenis database di bawah.", "No connections yet. Pick a database type below.")}</p>
           )}
         </FramePanel>
       </Frame>
 
       <Frame spacing="sm">
         <FrameHeader>
-          <FrameTitle className="font-medium">Tambah koneksi</FrameTitle>
-          <FrameDescription className="text-xs">Postgres, Supabase dan Neon sudah bisa dipakai.</FrameDescription>
+          <FrameTitle className="font-medium">{t("Tambah koneksi", "Add a connection")}</FrameTitle>
+          <FrameDescription className="text-xs">{t("Postgres, Supabase dan Neon sudah bisa dipakai.", "Postgres, Supabase and Neon are available now.")}</FrameDescription>
         </FrameHeader>
         <FramePanel className="p-0">
           <ul className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x xl:grid-cols-3 [&>li]:border-b-0 sm:[&>li]:border-b">
@@ -182,7 +192,7 @@ export function ConnectionsView({
                 </IconTile>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{c.name}</div>
-                  <div className="text-muted-foreground truncate text-xs">{c.desc}</div>
+                  <div className="text-muted-foreground truncate text-xs">{t(c.desc[0], c.desc[1])}</div>
                 </div>
                 {c.on ? (
                   <Button
@@ -193,11 +203,11 @@ export function ConnectionsView({
                       setForm(empty(c.kind))
                     }}
                   >
-                    <PlugIcon /> Hubungkan
+                    <PlugIcon /> {t("Hubungkan", "Connect")}
                   </Button>
                 ) : (
                   <Badge variant="outline" size="sm">
-                    Segera
+                    {t("Segera", "Soon")}
                   </Badge>
                 )}
               </li>
@@ -217,19 +227,19 @@ export function ConnectionsView({
             className="grid gap-5"
           >
             <DialogHeader>
-              <DialogTitle>Hubungkan {form ? LABEL[form.kind] : ""}</DialogTitle>
-              <DialogDescription>Dashy hanya menjalankan query baca. {form ? HINT[form.kind] : ""}</DialogDescription>
+              <DialogTitle>{t("Hubungkan", "Connect")} {form ? LABEL[form.kind] : ""}</DialogTitle>
+              <DialogDescription>{t("Dashy hanya menjalankan query baca.", "Dashy only runs read queries.")} {form ? t(HINT[form.kind][0], HINT[form.kind][1]) : ""}</DialogDescription>
             </DialogHeader>
             {form ? (
               <FieldGroup className="gap-4">
                 <Field>
                   <FieldLabel htmlFor="c-url">Connection string</FieldLabel>
                   <Input id="c-url" value={form.url} onChange={(e) => parseUrl(e.target.value)} placeholder="postgres://user:password@host:5432/database" spellCheck={false} />
-                  <FieldDescription>Tempel di sini untuk mengisi kolom di bawah otomatis, atau isi sendiri.</FieldDescription>
+                  <FieldDescription>{t("Tempel di sini untuk mengisi kolom di bawah otomatis, atau isi sendiri.", "Paste it here to fill in the fields below, or fill them in yourself.")}</FieldDescription>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="c-name">Nama</FieldLabel>
-                  <Input id="c-name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="mis. Supabase · Toko" />
+                  <FieldLabel htmlFor="c-name">{t("Nama", "Name")}</FieldLabel>
+                  <Input id="c-name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder={t("mis. Supabase · Toko", "e.g. Supabase · Shop")} />
                 </Field>
                 <div className="grid grid-cols-[1fr_96px] gap-3">
                   <Field>
@@ -258,18 +268,18 @@ export function ConnectionsView({
                 <Field>
                   <FieldLabel htmlFor="c-ssl">SSL</FieldLabel>
                   <NativeSelect id="c-ssl" value={form.ssl} onChange={(e) => set("ssl", e.target.value)} className="w-full">
-                    <NativeSelectOption value="verify">Terenkripsi, cek sertifikat</NativeSelectOption>
-                    <NativeSelectOption value="no-verify">Terenkripsi, tanpa cek sertifikat</NativeSelectOption>
-                    <NativeSelectOption value="off">Mati</NativeSelectOption>
+                    <NativeSelectOption value="verify">{t("Terenkripsi, cek sertifikat", "Encrypted, verify certificate")}</NativeSelectOption>
+                    <NativeSelectOption value="no-verify">{t("Terenkripsi, tanpa cek sertifikat", "Encrypted, no certificate check")}</NativeSelectOption>
+                    <NativeSelectOption value="off">{t("Mati", "Off")}</NativeSelectOption>
                   </NativeSelect>
                 </Field>
                 <Collapsible className="rounded-lg border">
                   <CollapsibleTrigger className="group flex w-full items-center justify-between px-3 py-2 text-left text-sm font-medium">
-                    Pakai user read-only (disarankan)
+                    {t("Pakai user read-only (disarankan)", "Use a read-only user (recommended)")}
                     <ChevronDownIcon className="text-muted-foreground size-4 transition-transform group-data-[state=open]:rotate-180" />
                   </CollapsibleTrigger>
                   <CollapsibleContent className="space-y-2 border-t px-3 py-3">
-                    <p className="text-muted-foreground text-xs">Jalankan sekali di database kamu sebagai admin, lalu sambungkan dengan user ini:</p>
+                    <p className="text-muted-foreground text-xs">{t("Jalankan sekali di database kamu sebagai admin, lalu sambungkan dengan user ini:", "Run this once on your database as an admin, then connect with this user:")}</p>
                     <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed">{READONLY_SQL}</pre>
                   </CollapsibleContent>
                 </Collapsible>
@@ -278,15 +288,15 @@ export function ConnectionsView({
             ) : null}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setForm(null)}>
-                Batal
+                {t("Batal", "Cancel")}
               </Button>
               <Button type="submit" disabled={busy}>
                 {busy ? (
                   <>
-                    <Spinner /> Menguji koneksi…
+                    <Spinner /> {t("Menguji koneksi…", "Testing the connection…")}
                   </>
                 ) : (
-                  "Uji & simpan"
+                  t("Uji & simpan", "Test & save")
                 )}
               </Button>
             </DialogFooter>
@@ -297,11 +307,11 @@ export function ConnectionsView({
       <AlertDialog open={!!del} onOpenChange={(o) => !o && setDel(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Hapus koneksi “{del?.name}”?</AlertDialogTitle>
-            <AlertDialogDescription>Dashboard yang memakai koneksi ini tidak bisa memuat datanya lagi. Database kamu sendiri tidak tersentuh.</AlertDialogDescription>
+            <AlertDialogTitle>{t("Hapus koneksi", "Delete connection")} “{del?.name}”?</AlertDialogTitle>
+            <AlertDialogDescription>{t("Dashboard yang memakai koneksi ini tidak bisa memuat datanya lagi. Database kamu sendiri tidak tersentuh.", "Dashboards that use this connection can no longer load their data. Your database itself is not touched.")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogCancel>{t("Batal", "Cancel")}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={busy}
@@ -310,7 +320,7 @@ export function ConnectionsView({
                 void remove()
               }}
             >
-              Hapus
+              {t("Hapus", "Delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

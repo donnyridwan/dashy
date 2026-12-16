@@ -7,6 +7,7 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/componen
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import type { Suggestion } from "@/lib/types"
+import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 export type Msg =
@@ -74,6 +75,7 @@ interface Props {
 }
 
 export function BuildPanel({ title, context, messages, busy, value, onValue, onSend, onPick, onClose, className }: Props) {
+  const t = useT()
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -93,10 +95,10 @@ export function BuildPanel({ title, context, messages, busy, value, onValue, onS
           <SparklesIcon className="size-4" />
         </span>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate text-sm font-semibold">Tanya & build dengan Claude</div>
+          <div className="truncate text-sm font-semibold">{t("Tanya & build dengan Claude", "Ask & build with Claude")}</div>
           <div className="text-muted-foreground truncate text-xs">{title}</div>
         </div>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Tutup panel Build">
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("Tutup panel Build", "Close the Build panel")}>
           <XIcon />
         </Button>
       </header>
@@ -128,13 +130,13 @@ export function BuildPanel({ title, context, messages, busy, value, onValue, onS
             if (m.kind === "loading-suggestions")
               return (
                 <div key={i} className="text-muted-foreground flex items-center gap-2 text-xs">
-                  <Spinner className="size-3.5" /> Menyiapkan saran dari database…
+                  <Spinner className="size-3.5" /> {t("Menyiapkan saran dari database…", "Preparing suggestions from your database…")}
                 </div>
               )
             return (
               <div key={i} className="flex flex-col gap-2">
                 <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
-                  <DatabaseIcon className="size-3.5" /> Saran dari {m.from}
+                  <DatabaseIcon className="size-3.5" /> {t("Saran dari", "Suggestions from")} {m.from}
                 </div>
                 <ItemGroup className="gap-2">
                   {m.items.map((s) => (
@@ -175,8 +177,8 @@ export function BuildPanel({ title, context, messages, busy, value, onValue, onS
               }
             }}
             rows={2}
-            placeholder="Tanya soal datamu, atau minta Dashy membuat dashboard…"
-            aria-label="Pesan untuk Dashy"
+            placeholder={t("Tanya soal datamu, atau minta Dashy membuat dashboard…", "Ask about your data, or ask Dashy for a dashboard…")}
+            aria-label={t("Pesan untuk Dashy", "Message to Dashy")}
             className="max-h-40 min-h-12 resize-none border-0 bg-transparent p-1 shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
           <div className="flex items-center gap-2 pt-1">
@@ -188,10 +190,10 @@ export function BuildPanel({ title, context, messages, busy, value, onValue, onS
                   </Badge>
                 ))
               ) : (
-                <span className="text-muted-foreground text-xs">Belum ada sumber data</span>
+                <span className="text-muted-foreground text-xs">{t("Belum ada sumber data", "No data source yet")}</span>
               )}
             </div>
-            <Button type="submit" size="icon" className="size-8 rounded-full" disabled={busy || !value.trim()} aria-label="Kirim">
+            <Button type="submit" size="icon" className="size-8 rounded-full" disabled={busy || !value.trim()} aria-label={t("Kirim", "Send")}>
               {busy ? <Spinner /> : <ArrowUpIcon />}
             </Button>
           </div>

@@ -38,7 +38,7 @@ export interface Backend {
   deleteConnection(id: string): Promise<void>
   suggest(): Promise<SuggestResult>
   build(
-    body: { message: string; chat_id: string | null; dashboard_id: string | null; app_id: string | null; connection_ids?: string[] },
+    body: { message: string; chat_id: string | null; dashboard_id: string | null; app_id: string | null; connection_ids?: string[]; lang?: "id" | "en" },
     onEvent: (e: BuildEvent) => void,
   ): Promise<void>
 }

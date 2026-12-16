@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import type { Backend } from "@/lib/api"
 import type { App, Connection, Suggestion } from "@/lib/types"
+import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -22,6 +23,7 @@ export function Home({ backend, apps, conns, onStart, appId }: Props) {
   const [picked, setPicked] = useState<string[]>(() => conns.map((c) => c.id))
   const [sugs, setSugs] = useState<Suggestion[]>([])
   const box = useRef<HTMLTextAreaElement>(null)
+  const t = useT()
 
   useEffect(() => setPicked(conns.map((c) => c.id)), [conns])
   useEffect(() => {
@@ -47,9 +49,9 @@ export function Home({ backend, apps, conns, onStart, appId }: Props) {
   const target = appId ? (apps.find((a) => a.id === appId) ?? null) : null
   const ready = conns.length > 0 && picked.length > 0
   const submit = () => {
-    const t = text.trim()
-    if (!t || !ready) return
-    onStart(t, picked.length === conns.length ? [] : picked, target?.id ?? null)
+    const v = text.trim()
+    if (!v || !ready) return
+    onStart(v, picked.length === conns.length ? [] : picked, target?.id ?? null)
   }
 
   return (
@@ -60,14 +62,17 @@ export function Home({ backend, apps, conns, onStart, appId }: Props) {
         style={{ background: "radial-gradient(60% 100% at 50% 0%, color-mix(in oklch, var(--chart-2) 22%, transparent), transparent 70%)" }}
       />
       <div className="relative mx-auto my-auto flex w-full max-w-3xl flex-col items-center px-4 py-12 text-center md:pb-24">
-        <h1 className="text-3xl font-semibold tracking-tight text-balance md:text-5xl">Mau bikin dashboard apa?</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-balance md:text-5xl">{t("Mau bikin dashboard apa?", "What do you want to build?")}</h1>
         <p className="text-muted-foreground mt-3 max-w-xl text-base text-balance">
-          Ceritakan dashboard yang kamu mau, atau tanyakan sesuatu soal datamu. Dashy menyusunnya dari koneksi datamu.
+          {t(
+            "Ceritakan dashboard yang kamu mau, atau tanyakan sesuatu soal datamu. Dashy menyusunnya dari koneksi datamu.",
+            "Describe a dashboard, or ask a question about your data. Dashy builds it from your data connections.",
+          )}
         </p>
         {target ? (
           <div className="bg-background/70 text-muted-foreground mt-4 inline-flex items-center gap-2 rounded-full border py-1 pr-1 pl-3 text-xs backdrop-blur">
-            Dashboard baru masuk ke <b className="text-foreground font-medium">{target.name}</b>
-            <a href="#" className="hover:bg-accent hover:text-foreground rounded-full p-1" aria-label="Buat sebagai app baru">
+            {t("Dashboard baru masuk ke", "New dashboard goes into")} <b className="text-foreground font-medium">{target.name}</b>
+            <a href="#" className="hover:bg-accent hover:text-foreground rounded-full p-1" aria-label={t("Buat sebagai app baru", "Start a new app instead")}>
               <XIcon className="size-3" />
             </a>
           </div>
@@ -92,8 +97,8 @@ export function Home({ backend, apps, conns, onStart, appId }: Props) {
             }}
             rows={3}
             disabled={!conns.length}
-            placeholder={conns.length ? "Minta Dashy membuat dashboard pengeluaran per kategori per bulan…" : "Sambungkan database dulu di Koneksi data."}
-            aria-label="Ceritakan dashboard yang kamu mau"
+            placeholder={conns.length ? t("Minta Dashy membuat dashboard pengeluaran per kategori per bulan…", "Ask Dashy for a dashboard of spending per category per month…") : t("Sambungkan database dulu di Koneksi data.", "Connect a database first under Data connections.")}
+            aria-label={t("Ceritakan dashboard yang kamu mau", "Describe the dashboard you want")}
             className="min-h-24 resize-none border-0 bg-transparent p-1 text-base shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
           />
           <div className="flex flex-wrap items-center gap-2 pt-2">
@@ -104,7 +109,7 @@ export function Home({ backend, apps, conns, onStart, appId }: Props) {
                   key={c.id}
                   type="button"
                   aria-pressed={on}
-                  title={on ? `Jangan pakai ${c.name}` : `Pakai ${c.name}`}
+                  title={on ? t(`Jangan pakai ${c.name}`, `Don't use ${c.name}`) : t(`Pakai ${c.name}`, `Use ${c.name}`)}
                   onClick={() => setPicked((p) => (on ? p.filter((x) => x !== c.id) : [...p, c.id]))}
                   className={cn(
                     "inline-flex h-8 max-w-56 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors",
@@ -121,9 +126,9 @@ export function Home({ backend, apps, conns, onStart, appId }: Props) {
               href="#koneksi"
               className="text-muted-foreground hover:text-foreground hover:bg-accent inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed px-3 text-sm transition-colors"
             >
-              <PlusIcon className="size-3.5" /> {conns.length ? "Tambah" : "Tambah sumber data"}
+              <PlusIcon className="size-3.5" /> {conns.length ? t("Tambah", "Add") : t("Tambah sumber data", "Add a data source")}
             </a>
-            <Button type="submit" size="icon" className="ml-auto size-9 rounded-full" disabled={!text.trim() || !ready} aria-label="Kirim">
+            <Button type="submit" size="icon" className="ml-auto size-9 rounded-full" disabled={!text.trim() || !ready} aria-label={t("Kirim", "Send")}>
               <ArrowUpIcon />
             </Button>
           </div>

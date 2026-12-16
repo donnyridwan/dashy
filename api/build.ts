@@ -188,6 +188,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ? "Connected databases:\n" + conns.rows.map((c) => `- ${c.id}: ${c.name} (${c.kind}, database ${c.summary.database})`).join("\n")
       : "No database is connected yet. Ask the user to add one under Koneksi data first.";
     const only: string[] = Array.isArray(req.body?.connection_ids) ? req.body.connection_ids.filter((x: unknown) => isUuid(x) && known.has(x as string)) : [];
+    if (req.body?.lang === "en") context += "\n\nThe user's interface is in English: reply in English, and write new dashboard titles, subtitles, notes and the app name in English.";
     if (only.length && only.length < known.size) context += `\n\nFor this request the user picked only these connections; use them and no others: ${only.join(", ")}`;
     if (dashboardId) {
       const d = await db().query("select spec from dashy_dashboards where id = $1", [dashboardId]);
