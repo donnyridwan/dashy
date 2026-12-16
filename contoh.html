@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
- --bg:#ffffff;--side:#f7f7f8;--line:#ececef;--line2:#e2e3e8;--hover:#efeff2;--chip:#f3f3f5;
+ --bg:#ffffff;--page:#f3f4f7;--side:#ffffff;--soft-blue:#eef2ff;--line:#ececef;--line2:#e2e3e8;--hover:#efeff2;--chip:#f3f3f5;
  --ink:#17181c;--text:#3f4250;--muted:#7b7f8c;--faint:#a9adb8;
  --accent:#ff5b1f;--blue:#2f5bff;--blue2:#8aa4ff;--blue3:#cdd8ff;--dot:#e4e6ec;
  --green:#12a150;--green-bg:#e7f6ec;--red:#e5484d;--red-bg:#fdeced;
@@ -19,7 +19,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
 button,input,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 a{color:inherit;text-decoration:none}
@@ -27,38 +27,45 @@ a{color:inherit;text-decoration:none}
 .ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 
 /* ---------- shell (Teera) ---------- */
-.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100%}
-.side{background:var(--side);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:14px 12px;gap:2px;overflow:auto}
+.app{display:grid;grid-template-columns:268px minmax(0,1fr);min-height:100%}
+.side{background:var(--side);border:1px solid var(--line);border-radius:20px;box-shadow:0 1px 2px #0000000a,0 4px 16px #0000000a;position:sticky;top:12px;margin:12px 0 12px 12px;height:calc(100vh - 24px);display:flex;flex-direction:column;padding:14px 12px;gap:2px;overflow:auto}
 .ws{display:flex;align-items:center;gap:10px;padding:4px 4px 14px}
-.ws .logo{width:32px;height:32px;border-radius:9px;background:var(--ink);display:grid;place-items:center}
+.ws .logo{width:32px;height:32px;border-radius:10px;background:var(--blue);display:grid;place-items:center}
 .ws b{display:block;font-weight:600;font-size:13px}.ws small{color:var(--muted);font-size:12px}
 .newbtn{display:flex;align-items:center;gap:10px;height:38px;padding:0 10px 0 12px;border:1px solid var(--line2);background:var(--bg);border-radius:10px;font-weight:500;margin-bottom:12px;box-shadow:0 1px 2px #0000000a}
 .newbtn kbd,.kbd{margin-left:auto;font:500 11px var(--sans);color:var(--muted);background:var(--chip);border-radius:6px;padding:1px 6px}
 .nav{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:9px;color:var(--text);position:relative;width:100%;text-align:left}
-.nav:hover{background:var(--hover)}
-.nav[aria-current=page]{background:var(--hover);color:var(--ink);font-weight:500}
-.nav[aria-current=page]::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+.nav:hover{background:var(--page)}
+.nav[aria-current=page]{background:var(--soft-blue);color:var(--blue);font-weight:600}
+.nav[aria-current=page] .ic{color:var(--blue)}
+.nav[aria-current=page] .count{background:var(--blue);color:#fff;border-color:var(--blue)}
+
 .nav .count{margin-left:auto;font-size:11px;color:var(--muted);background:var(--bg);border:1px solid var(--line2);border-radius:20px;padding:0 7px;line-height:18px}
-.nav .dotc{width:7px;height:7px;border-radius:50%;flex:none;margin:0 4px}
-.grp{font-size:11px;font-weight:500;letter-spacing:.06em;color:var(--muted);padding:16px 10px 6px}
+.nav .appic{font-style:normal;width:22px;height:22px;border-radius:7px;flex:none;display:grid;place-items:center;color:#fff;font-size:10px;font-weight:600;margin-left:-3px}
+.grp{font-size:11px;font-weight:500;color:var(--faint);padding:16px 10px 6px}
 .grow{flex:1}
-.credits{border:1px solid var(--line2);background:var(--bg);border-radius:12px;padding:12px;margin:10px 0}
+.credits{background:var(--page);border-radius:14px;padding:12px;margin:10px 0}
+.credits .n{font:900 22px/1 var(--dotf);color:var(--ink)}
+.credits .n small{font:500 12px var(--sans);color:var(--muted);margin-left:4px}
+.credits .dots{display:flex;gap:3px;margin:10px 0 8px}
+.credits .dots i{width:5px;height:5px;border-radius:50%;background:var(--line2)}
+.credits .dots i.on{background:var(--blue)}
 .credits .t{display:flex;justify-content:space-between;font-size:12px}
 .credits .t span:last-child{color:var(--muted)}
 .credits .bar{height:4px;border-radius:4px;background:var(--line);margin:10px 0 8px;overflow:hidden}
 .credits .bar i{display:block;height:100%;background:var(--accent);border-radius:4px}
 .credits small{color:var(--muted);font-size:12px}
 .me{display:flex;align-items:center;gap:10px;padding:8px 4px 2px}
-.me .av{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#ffb37a,#ff5b1f);display:grid;place-items:center;color:#fff;font-weight:600;font-size:12px}
+.me .av{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#8aa4ff,#2f5bff);display:grid;place-items:center;color:#fff;font-weight:600;font-size:12px}
 .me b{display:block;font-weight:500;font-size:13px}.me small{color:var(--muted);font-size:12px}
 
 .main{display:flex;flex-direction:column;min-width:0}
-.top{position:sticky;top:0;z-index:10;background:#ffffffe6;backdrop-filter:blur(8px);border-bottom:1px solid var(--line);height:64px;display:flex;align-items:center;gap:12px;padding:0 24px}
+.top{position:sticky;top:0;z-index:10;background:#f3f4f7e6;backdrop-filter:blur(8px);height:64px;display:flex;align-items:center;gap:12px;padding:0 24px}
 .crumb{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
 .crumb .sp{display:flex;align-items:center;gap:8px;color:var(--muted);white-space:nowrap}
-.crumb .sp i{width:7px;height:7px;border-radius:50%;background:#f5b400}
+.crumb .sp i{width:18px;height:18px;border-radius:6px;background:#f5b400;display:grid;place-items:center;color:#fff;font:600 9px var(--sans);font-style:normal}
 .crumb h1{font-size:18px;font-weight:600;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
-.seg{display:inline-flex;background:var(--chip);border-radius:999px;padding:3px;gap:2px}
+.seg{display:inline-flex;background:#e9eaef;border-radius:999px;padding:3px;gap:2px}
 .seg button{height:28px;padding:0 12px;border-radius:999px;font-size:13px;color:var(--muted)}
 .seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);font-weight:500;box-shadow:0 1px 2px #0000001a}
 .pill{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line2);background:var(--bg);color:var(--muted);white-space:nowrap}
@@ -117,7 +124,7 @@ a{color:inherit;text-decoration:none}
 .card.blue{background:var(--blue)}.card.green{background:#178a4a}.card.violet{background:#7a4dff}.card.orange{background:#e2581b}
 
 /* ---------- composer (Teera) ---------- */
-.composer{position:fixed;left:calc(248px + (100vw - 248px) / 2);transform:translateX(-50%);bottom:20px;width:min(760px,calc(100vw - 248px - 48px));z-index:20}
+.composer{position:fixed;left:calc(268px + (100vw - 268px) / 2);transform:translateX(-50%);bottom:20px;width:min(760px,calc(100vw - 268px - 48px));z-index:20}
 .composer form{background:var(--bg);border:1px solid var(--line2);border-radius:20px;box-shadow:0 10px 40px #0000001f;padding:12px 12px 10px 16px;display:flex;flex-direction:column;gap:8px}
 .composer textarea{border:0;outline:none;resize:none;font-size:15px;min-height:24px;background:none}
 .composer .row{display:flex;align-items:center;gap:8px}
@@ -130,7 +137,7 @@ a{color:inherit;text-decoration:none}
 @media (max-width:1100px){.card.wide{grid-column:auto}.pill.search{display:none}}
 @media (max-width:860px){
  .app{grid-template-columns:minmax(0,1fr)}
- .side{position:fixed;left:0;top:0;bottom:0;width:min(290px,86vw);z-index:40;transform:translateX(-100%);transition:transform .2s}
+ .side{position:fixed;left:0;top:0;bottom:0;margin:0;height:100vh;border-radius:0 20px 20px 0;width:min(290px,86vw);z-index:40;transform:translateX(-110%);transition:transform .2s}
  .app.drawer .side{transform:none}
  .app.drawer .scrim{display:block;position:fixed;inset:0;background:#0006;z-index:35}
  .menu{display:grid}
@@ -146,17 +153,17 @@ a{color:inherit;text-decoration:none}
 <body>
 <div class="app" id="app">
  <aside class="side" aria-label="Navigasi">
-  <div class="ws"><span class="logo"><svg width="18" height="16" viewBox="0 0 26 24" aria-hidden="true"><rect x="2" y="13" width="5.5" height="10" rx="1.5" fill="#ff5b1f"/><rect x="10.25" y="7" width="5.5" height="16" rx="1.5" fill="#fff"/><rect x="18.5" y="1" width="5.5" height="22" rx="1.5" fill="#fff"/></svg></span><div><b>Dashy</b><small>Workspace Donny · 3 koneksi</small></div></div>
+  <div class="ws"><span class="logo"><svg width="18" height="16" viewBox="0 0 26 24" aria-hidden="true"><rect x="2" y="13" width="5.5" height="10" rx="1.5" fill="#cdd8ff"/><rect x="10.25" y="7" width="5.5" height="16" rx="1.5" fill="#fff"/><rect x="18.5" y="1" width="5.5" height="22" rx="1.5" fill="#fff"/></svg></span><div><b>Dashy</b><small>Workspace Donny · 3 koneksi</small></div></div>
   <button class="newbtn" type="button" data-toast="Contoh: membuka Build untuk dashboard baru"><svg class="ic" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>Dashboard baru<kbd>⌘N</kbd></button>
   <a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16"><path d="M2.5 7.5L8 3l5.5 4.5V13H2.5z"/></svg>Beranda</a>
   <a class="nav" href="#" aria-current="page"><svg class="ic" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>Dashboard<span class="count">9</span></a>
   <a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16"><path d="M3 13.5V4l5-1.5 5 1.5v9.5"/><path d="M6 13.5v-4h4v4"/></svg>Template chart<span class="count">41</span></a>
   <div class="grp">APP</div>
-  <a class="nav" href="#"><i class="dotc" style="background:#f5b400"></i>Keuangan<span class="count">4</span></a>
-  <a class="nav" href="#"><i class="dotc" style="background:#ff6b6b"></i>Bonus-App<span class="count">3</span></a>
-  <a class="nav" href="#"><i class="dotc" style="background:#8b6cff"></i>Fokus: waktu & tugas<span class="count">2</span></a>
+  <a class="nav" href="#"><i class="appic" style="background:#f5b400">K</i>Keuangan<span class="count">4</span></a>
+  <a class="nav" href="#"><i class="appic" style="background:#ff6b6b">B</i>Bonus-App<span class="count">3</span></a>
+  <a class="nav" href="#"><i class="appic" style="background:#8b6cff">F</i>Fokus: waktu & tugas<span class="count">2</span></a>
   <div class="grp">TERAKHIR DIBUKA</div>
-  <a class="nav" href="#" aria-current="page" style="background:none;font-weight:400"><svg class="ic" viewBox="0 0 16 16"><path d="M2 13.5h12"/><path d="M3 10.5l3.5-3.5 2.5 2.5L13.5 5"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Ringkasan bisnis 2026</span></a>
+  <a class="nav" href="#" style="color:var(--ink);font-weight:500"><svg class="ic" viewBox="0 0 16 16"><path d="M2 13.5h12"/><path d="M3 10.5l3.5-3.5 2.5 2.5L13.5 5"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Ringkasan bisnis 2026</span></a>
   <a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M6 6.5V13"/></svg>KPI performance tracker</a>
   <a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16"><path d="M3 4h10l-4 5v4l-2 1V9z"/></svg>Funnel aktivasi</a>
   <div class="grp">KELOLA</div>
@@ -164,14 +171,14 @@ a{color:inherit;text-decoration:none}
   <a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16"><path d="M3 13V8M8 13V3M13 13v-6"/></svg>Pemakaian</a>
   <a class="nav" href="#"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M14.2 8h-2M3.8 8h-2M12.4 3.6L11 5M5 11l-1.4 1.4M12.4 12.4L11 11M5 5L3.6 3.6"/></svg>Pengaturan</a>
   <div class="grow"></div>
-  <div class="credits"><div class="t"><span>Build hari ini</span><span>18 / 50</span></div><div class="bar"><i style="width:36%"></i></div><small>Batas direset dalam 9 jam</small></div>
+  <div class="credits"><div class="t"><span>Build hari ini</span><span>direset 9 jam lagi</span></div><div style="margin-top:8px" class="n">18<small>/ 50 pesan</small></div><div class="dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><small>Sisa 32 pesan Build untuk hari ini</small></div>
   <div class="me"><span class="av">DO</span><div><b>Donny</b><small>Pemilik workspace</small></div></div>
  </aside>
  <div class="scrim" id="scrim"></div>
  <div class="main">
   <header class="top">
    <button class="iconbtn menu" type="button" id="menuBtn" aria-label="Buka menu"><svg class="ic" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg></button>
-   <div class="crumb"><span class="sp"><i></i>Keuangan <span style="color:var(--faint)">/</span></span><h1>Ringkasan bisnis 2026</h1></div>
+   <div class="crumb"><span class="sp"><i>K</i>Keuangan <span style="color:var(--faint)">/</span></span><h1>Ringkasan bisnis 2026</h1></div>
    <div class="seg" role="group" aria-label="Periode semua kartu"><button type="button" data-all="0" aria-pressed="false">Minggu</button><button type="button" data-all="1" aria-pressed="true">Bulan</button><button type="button" data-all="2" aria-pressed="false">Tahun</button></div>
    <span class="pill search"><svg class="ic" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>Cari kartu, tabel…<span class="kbd">⌘K</span></span>
    <button class="iconbtn hide-m" type="button" aria-label="Riwayat versi" data-toast="Contoh: riwayat versi dashboard"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg></button>
