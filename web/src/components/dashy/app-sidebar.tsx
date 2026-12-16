@@ -8,7 +8,6 @@ import {
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
-  SquarePenIcon,
   SearchIcon,
   SunIcon,
   TrashIcon,
@@ -183,20 +182,15 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup className="pb-0">
-          <SidebarMenu>
-            <SidebarMenuItem>
-              {/* a new app starts on Home; it is created when Claude saves its first dashboard */}
-              <SidebarMenuButton asChild isActive={route === "" || route === "baru"}>
-                <a href="#" onClick={close}>
-                  <SquarePenIcon /> <span className="font-medium">App baru</span>
-                </a>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroup>
         <SidebarGroup>
           <SidebarGroupLabel>Apps</SidebarGroupLabel>
+          {/* opens Home; the app itself is created when Claude saves its first dashboard */}
+          <SidebarGroupAction asChild title="App baru">
+            <a href="#" onClick={close}>
+              <PlusIcon aria-hidden="true" />
+              <span className="sr-only">App baru</span>
+            </a>
+          </SidebarGroupAction>
           <SidebarGroupContent>
             <SidebarMenu>
               {visible.map(({ a, ds, tone }) => {
@@ -274,7 +268,15 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                   </SidebarMenuItem>
                 )
               })}
-              {!query && !visible.length ? <p className="text-muted-foreground px-2 py-1.5 text-sm">Belum ada app</p> : null}
+              {!query && !visible.length ? (
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild className="text-muted-foreground">
+                    <a href="#" onClick={close}>
+                      <PlusIcon /> <span>Buat app pertama</span>
+                    </a>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ) : null}
               {query && !visible.length ? <p className="text-muted-foreground px-2 py-1.5 text-xs">Tidak ada yang cocok.</p> : null}
             </SidebarMenu>
           </SidebarGroupContent>
