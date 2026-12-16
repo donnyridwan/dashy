@@ -5,7 +5,6 @@ import {
   HistoryIcon,
   InfoIcon,
   LayoutDashboardIcon,
-  LinkIcon,
   PlusIcon,
   RefreshCwIcon,
   SparklesIcon,
@@ -379,15 +378,6 @@ export function App() {
     }
   }
 
-  async function share() {
-    try {
-      await navigator.clipboard.writeText(location.href)
-      say("Link disalin")
-    } catch {
-      say("Salin link dari address bar")
-    }
-  }
-
   /* ------------------------------------------------------------------ render */
 
   if (view.kind === "boot")
@@ -472,11 +462,6 @@ export function App() {
                   </IconAction>
                 </>
               ) : null}
-              <span className="hidden sm:contents">
-                <IconAction label="Salin link" onClick={() => void share()}>
-                  <LinkIcon />
-                </IconAction>
-              </span>
               {view.kind !== "conn" && view.kind !== "home" && !(panel && wide) ? (
                 <Button size="sm" className="ml-1" onClick={() => openBuild()}>
                   <SparklesIcon /> Build
