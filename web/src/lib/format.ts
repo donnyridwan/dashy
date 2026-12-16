@@ -69,3 +69,19 @@ export const initials = (s: string) =>
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
     .join("")
+
+/** "3 hari lalu", "4 minggu lalu" */
+export function relAgo(iso: string) {
+  const s = (new Date(iso).getTime() - Date.now()) / 1000
+  const rtf = new Intl.RelativeTimeFormat("id", { numeric: "auto" })
+  const steps: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["year", 31536000],
+    ["month", 2592000],
+    ["week", 604800],
+    ["day", 86400],
+    ["hour", 3600],
+    ["minute", 60],
+  ]
+  for (const [u, n] of steps) if (Math.abs(s) >= n) return rtf.format(Math.round(s / n), u)
+  return "baru saja"
+}

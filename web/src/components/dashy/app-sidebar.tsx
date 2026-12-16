@@ -83,9 +83,11 @@ interface Props {
   theme: Theme
   onTheme: (t: Theme) => void
   onAction: (a: TreeAction) => Promise<void>
+  /** bumped by the page to open the "App baru" dialog from outside the sidebar */
+  newAppSignal?: number
 }
 
-export function AppSidebar({ mode, apps, dashboards, connections, route, currentDash, theme, onTheme, onAction }: Props) {
+export function AppSidebar({ mode, apps, dashboards, connections, route, currentDash, theme, onTheme, onAction, newAppSignal = 0 }: Props) {
   const { setOpenMobile, isMobile } = useSidebar()
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [q, setQ] = useState("")
@@ -100,6 +102,10 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
   }, [currentDash, dashboards])
 
   const close = () => isMobile && setOpenMobile(false)
+
+  useEffect(() => {
+    if (newAppSignal) setNaming({ kind: "new-app", value: "" })
+  }, [newAppSignal])
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {

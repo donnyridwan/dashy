@@ -15,6 +15,7 @@ import {
 import { AppSidebar, type Theme, type TreeAction } from "@/components/dashy/app-sidebar"
 import { BuildPanel, type Msg } from "@/components/dashy/build-panel"
 import { ConnectionsView } from "@/components/dashy/connections"
+import { Home } from "@/components/dashy/home"
 import { DashboardBody } from "@/components/dashy/widgets"
 import { Badge } from "@/components/reui/badge"
 import {
@@ -122,6 +123,8 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const [undoAsk, setUndoAsk] = useState(false)
   const chatId = useRef<string | null>(null)
+  const pending = useRef<{ text: string; connIds: string[] } | null>(null)
+  const [newAppSignal, setNewAppSignal] = useState(0)
   const resetToken = useRef(0)
   const hash = useHash()
   const wide = useMedia("(min-width: 1280px)")
@@ -157,7 +160,6 @@ export function App() {
     if (hash === "koneksi") return { kind: "conn" }
     if (hash === "baru" || hash.startsWith("baru/")) return { kind: "new", appId: hash.slice(5) || apps[0]?.id || null }
     if (hash.startsWith("d/")) return { kind: "dash", id: hash.slice(2) }
-    if (dashboards[0]) return { kind: "dash", id: dashboards[0].id }
     return { kind: "home" }
   }, [backend, health, loaded, hash, apps, dashboards])
 
@@ -238,12 +240,17 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, dashId, nonce])
 
-  /* a new dashboard opens a fresh chat */
+  /* a new dashboard opens a fresh chat; a request typed on Home is sent right away */
   useEffect(() => {
     if (view.kind === "new" && backend) {
       chatId.current = null
       setPanel(true)
       void resetChat(null)
+      const p = pending.current
+      if (p) {
+        pending.current = null
+        void send(p.text, p.connIds)
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.kind, view.kind === "new" ? view.appId : null, backend])
@@ -261,11 +268,11 @@ export function App() {
     if (prefill) setPrompt(prefill)
   }
 
-  async function send() {
-    const text = prompt.trim()
+  async function send(textArg?: string, connectionIds?: string[]) {
+    const text = (textArg ?? prompt).trim()
     if (!text || busy || !backend) return
     setBusy(true)
-    setPrompt("")
+    if (textArg === undefined) setPrompt("")
     setMessages((m) => [...m.filter((x) => x.kind !== "suggestions" && x.kind !== "loading-suggestions"), { kind: "user", text }, { kind: "status", text: "Membaca permintaan…", done: false }])
     let steps = 0
     let saved: string | null = null
@@ -291,6 +298,7 @@ export function App() {
           chat_id: chatId.current,
           dashboard_id: view.kind === "dash" ? (dash?.id ?? null) : null,
           app_id: view.kind === "dash" ? (appOfDash?.id ?? null) : view.kind === "new" ? view.appId : null,
+          ...(connectionIds?.length ? { connection_ids: connectionIds } : {}),
         },
         (ev) => {
           if (ev.type === "chat") chatId.current = ev.chat_id
@@ -385,7 +393,7 @@ export function App() {
         ? [apps.find((a) => a.id === view.appId)?.name ?? "Dashy", "Dashboard baru"]
         : view.kind === "dash" && dash
           ? [appOfDash?.name ?? dash.app_name ?? "Dashy", dash.title]
-          : ["Dashy"]
+          : ["Beranda"]
 
   const panelTitle = view.kind === "dash" && dash ? dash.title : view.kind === "new" ? "Dashboard baru" : "Dashy"
   const panelEl = (
@@ -415,6 +423,7 @@ export function App() {
           theme={theme}
           onTheme={setTheme}
           onAction={onTree}
+          newAppSignal={newAppSignal}
         />
         <SidebarInset className="min-w-0">
           <header className="bg-background/85 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur md:px-4">
@@ -455,7 +464,7 @@ export function App() {
                   <LinkIcon />
                 </IconAction>
               </span>
-              {view.kind !== "conn" && !(panel && wide) ? (
+              {view.kind !== "conn" && view.kind !== "home" && !(panel && wide) ? (
                 <Button size="sm" className="ml-1" onClick={() => openBuild()}>
                   <SparklesIcon /> Build
                 </Button>
@@ -517,25 +526,17 @@ export function App() {
                 </EmptyContent>
               </Empty>
             ) : (
-              <Empty className="border">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">{conns.length ? <LayoutDashboardIcon /> : <DatabaseIcon />}</EmptyMedia>
-                  <EmptyTitle>{conns.length ? (apps.length ? "Buat dashboard pertama" : "Buat app pertama") : "Sambungkan data dulu"}</EmptyTitle>
-                  <EmptyDescription>
-                    {conns.length
-                      ? "Ceritakan dashboard yang kamu mau. Claude akan melihat tabel kamu, menulis query baca, dan menyusun kartunya."
-                      : "Dashy membaca database kamu (read-only) untuk membuat dashboard. Tambahkan koneksi pertama dari halaman Koneksi data."}
-                  </EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button asChild>
-                    <a href={conns.length ? "#baru" : "#koneksi"}>
-                      {conns.length ? <PlusIcon /> : <DatabaseIcon />}
-                      {conns.length ? (apps.length ? "Buat dashboard" : "Buat app") : "Buka Koneksi data"}
-                    </a>
-                  </Button>
-                </EmptyContent>
-              </Empty>
+              <Home
+                backend={backend!}
+                apps={apps}
+                dashboards={dashboards}
+                conns={conns}
+                onNewApp={() => setNewAppSignal((n) => n + 1)}
+                onStart={(text, connIds, appId) => {
+                  pending.current = { text, connIds }
+                  location.hash = appId ? "#baru/" + appId : "#baru"
+                }}
+              />
             )}
           </main>
         </SidebarInset>

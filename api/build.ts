@@ -183,6 +183,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let context = conns.rowCount
       ? "Connected databases:\n" + conns.rows.map((c) => `- ${c.id}: ${c.name} (${c.kind}, database ${c.summary.database})`).join("\n")
       : "No database is connected yet. Ask the user to add one under Koneksi data first.";
+    const only: string[] = Array.isArray(req.body?.connection_ids) ? req.body.connection_ids.filter((x: unknown) => isUuid(x) && known.has(x as string)) : [];
+    if (only.length && only.length < known.size) context += `\n\nFor this request the user picked only these connections; use them and no others: ${only.join(", ")}`;
     if (dashboardId) {
       const d = await db().query("select spec from dashy_dashboards where id = $1", [dashboardId]);
       if (d.rowCount) context += `\n\nThe user is looking at this saved dashboard; changes should update it:\n${clip(d.rows[0].spec, 30000)}`;
