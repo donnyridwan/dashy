@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Kbd } from "@/components/ui/kbd"
 import {
   Sidebar,
   SidebarContent,
@@ -55,6 +56,7 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  SidebarSeparator,
   useSidebar,
 } from "@/components/ui/sidebar"
 import type { App, DashboardSummary } from "@/lib/types"
@@ -98,6 +100,18 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
   }, [currentDash, dashboards])
 
   const close = () => isMobile && setOpenMobile(false)
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        if (isMobile) setOpenMobile(true)
+        setTimeout(() => document.getElementById("dash-search")?.focus(), 50)
+      }
+    }
+    addEventListener("keydown", on)
+    return () => removeEventListener("keydown", on)
+  }, [isMobile, setOpenMobile])
   const query = q.trim().toLowerCase()
   const visible = apps
     .map((a, ai) => ({
@@ -134,7 +148,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
   }
 
   return (
-    <Sidebar variant="inset">
+    <Sidebar variant="floating">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -150,27 +164,21 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
           </SidebarMenuItem>
         </SidebarMenu>
         <div className="relative">
-          <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2" />
-          <SidebarInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari dashboard…" className="pl-8" aria-label="Cari dashboard" />
+          <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+          <SidebarInput
+            id="dash-search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setQ("")}
+            placeholder="Cari dashboard…"
+            className="bg-background h-8 pr-10 pl-8 shadow-xs"
+            aria-label="Cari dashboard"
+          />
+          <Kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2">⌘K</Kbd>
         </div>
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={route === "koneksi"}>
-                  <a href="#koneksi" onClick={close}>
-                    <DatabaseIcon /> <span>Koneksi data</span>
-                  </a>
-                </SidebarMenuButton>
-                {connections ? <SidebarMenuBadge>{connections}</SidebarMenuBadge> : null}
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
         <SidebarGroup>
           <SidebarGroupLabel>Apps</SidebarGroupLabel>
           <SidebarGroupAction type="button" title="App baru" onClick={() => setNaming({ kind: "new-app", value: "" })}>
@@ -184,7 +192,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
                 return (
                   <SidebarMenuItem key={a.id}>
                     <SidebarMenuButton aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [a.id]: !isOpen }))}>
-                      <span className={cn("size-2.5 shrink-0 rounded-[3px]", tone)} />
+                      <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold text-white", tone)}>{a.name.trim()[0]?.toUpperCase()}</span>
                       <span className="truncate font-medium">{a.name}</span>
                       <ChevronRightIcon className={cn("ml-auto transition-transform", isOpen && "rotate-90")} />
                     </SidebarMenuButton>
@@ -268,6 +276,22 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
       </SidebarContent>
 
       <SidebarFooter>
+        <SidebarMenu className="gap-0.5">
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild size="sm" isActive={route === "koneksi"} className="text-sidebar-foreground/80">
+              <a href="#koneksi" onClick={close}>
+                <DatabaseIcon /> <span>Koneksi data</span>
+              </a>
+            </SidebarMenuButton>
+            {connections ? <SidebarMenuBadge>{connections}</SidebarMenuBadge> : null}
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton size="sm" className="text-sidebar-foreground/80" onClick={() => onTheme(theme === "dark" ? "light" : "dark")}>
+              {theme === "dark" ? <SunIcon /> : <MoonIcon />} <span>{theme === "dark" ? "Mode terang" : "Mode gelap"}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+        <SidebarSeparator className="mx-0" />
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>

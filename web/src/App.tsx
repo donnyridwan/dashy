@@ -3,6 +3,7 @@ import { toast, Toaster } from "sonner"
 import {
   DatabaseIcon,
   HistoryIcon,
+  InfoIcon,
   LayoutDashboardIcon,
   LinkIcon,
   PlusIcon,
@@ -26,7 +27,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
+import { Frame, FrameDescription, FrameHeader, FramePanel, FrameTitle } from "@/components/reui/frame"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item"
@@ -36,6 +39,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import type React from "react"
 import { detect, type Backend } from "@/lib/api"
 import { relTime } from "@/lib/format"
 import type { App as AppT, Connection, Dashboard, DashboardSummary, Health } from "@/lib/types"
@@ -121,6 +125,7 @@ export function App() {
   const resetToken = useRef(0)
   const hash = useHash()
   const wide = useMedia("(min-width: 1280px)")
+  const wideEnough = useMedia("(min-width: 640px)")
   const [theme, setTheme, resolved] = useTheme()
 
   /* boot */
@@ -412,52 +417,53 @@ export function App() {
           onAction={onTree}
         />
         <SidebarInset className="min-w-0">
-          <header className="bg-background/85 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 rounded-t-xl border-b px-4 backdrop-blur">
-            <SidebarTrigger className="-ml-1" />
+          <header className="bg-background/85 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur md:px-4">
+            <SidebarTrigger className="text-muted-foreground" />
             <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
-            <Breadcrumb className="min-w-0">
-              <BreadcrumbList className="flex-nowrap">
-                {crumbs.map((c, i) => (
-                  <BreadcrumbItem key={i} className={i < crumbs.length - 1 ? "hidden min-w-0 sm:inline-flex" : "min-w-0"}>
-                    {i < crumbs.length - 1 ? (
-                      <>
-                        <span className="text-muted-foreground truncate">{c}</span>
-                        <BreadcrumbSeparator />
-                      </>
-                    ) : (
-                      <BreadcrumbPage className="truncate">{c}</BreadcrumbPage>
-                    )}
-                  </BreadcrumbItem>
-                ))}
-              </BreadcrumbList>
-            </Breadcrumb>
-            {view.kind === "dash" && usedConns.length ? (
-              <div className="hidden min-w-0 gap-1 2xl:flex">
-                {usedConns.map((c) => (
-                  <Badge key={c.id} variant="outline" className="max-w-48 truncate">
-                    <DatabaseIcon /> {c.name}
-                  </Badge>
-                ))}
-              </div>
-            ) : null}
-            <div className="ml-auto flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              {crumbs.length > 1 ? <span className="text-muted-foreground hidden shrink-0 text-sm md:inline">{crumbs[0]} /</span> : null}
+              <h1 className="truncate text-sm font-semibold">{crumbs[crumbs.length - 1]}</h1>
+              {view.kind === "dash" && dash && dash.id === view.id ? (
+                <>
+                  <span className="text-muted-foreground hidden shrink-0 text-xs lg:inline">
+                    v{dash.version || 1} · {relTime(dash.updated_at)}
+                  </span>
+                  <AboutDashboard dash={dash} conns={usedConns} />
+                </>
+              ) : null}
               {backend!.mode === "demo" ? (
-                <Badge variant="warning-light" className="hidden sm:inline-flex">
-                  Mode demo
+                <Badge variant="warning-light" size="sm" className="hidden shrink-0 sm:inline-flex">
+                  Demo
                 </Badge>
               ) : null}
-              <Button variant="outline" size="sm" className="hidden sm:inline-flex" onClick={() => void share()}>
-                <LinkIcon /> Bagikan
-              </Button>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              {view.kind === "dash" && dash ? (
+                <>
+                  {dash.version > 1 && wideEnough ? (
+                    <IconAction label="Kembalikan versi sebelumnya" onClick={() => setUndoAsk(true)}>
+                      <HistoryIcon />
+                    </IconAction>
+                  ) : null}
+                  <IconAction label="Muat ulang data" onClick={() => setNonce((n) => n + 1)}>
+                    <RefreshCwIcon />
+                  </IconAction>
+                </>
+              ) : null}
+              <span className="hidden sm:contents">
+                <IconAction label="Salin link" onClick={() => void share()}>
+                  <LinkIcon />
+                </IconAction>
+              </span>
               {view.kind !== "conn" && !(panel && wide) ? (
-                <Button size="sm" onClick={() => openBuild()}>
+                <Button size="sm" className="ml-1" onClick={() => openBuild()}>
                   <SparklesIcon /> Build
                 </Button>
               ) : null}
             </div>
           </header>
 
-          <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+          <main className="flex flex-1 flex-col gap-4 p-3 md:p-4">
             {view.kind === "conn" ? (
               <ConnectionsView backend={backend!} connections={conns} onChanged={refresh} toast={say} />
             ) : view.kind === "dash" ? (
@@ -480,43 +486,7 @@ export function App() {
                 <DashSkeleton />
               ) : (
                 <>
-                  <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div className="min-w-0 max-w-3xl">
-                      <h1 className="text-2xl font-semibold tracking-tight">{dash.title}</h1>
-                      {dash.description ? <p className="text-muted-foreground mt-1 text-sm">{dash.description}</p> : null}
-                      <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                        <span className="inline-flex items-center gap-1">
-                          <LayoutDashboardIcon className="size-3.5" /> {dash.spec.sections.reduce((n, s) => n + s.widgets.length, 0)} widget
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          Versi {dash.version || 1}, diperbarui {relTime(dash.updated_at)}
-                        </span>
-                        {usedConns.length ? (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="inline-flex items-center gap-1">
-                              <DatabaseIcon className="size-3.5" /> {usedConns.map((c) => c.name).join(", ")}
-                            </span>
-                          </>
-                        ) : null}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {dash.version > 1 ? (
-                        <Button variant="outline" size="sm" onClick={() => setUndoAsk(true)}>
-                          <HistoryIcon /> Versi sebelumnya
-                        </Button>
-                      ) : null}
-                      <Button variant="outline" size="sm" onClick={() => setNonce((n) => n + 1)}>
-                        <RefreshCwIcon /> Muat ulang
-                      </Button>
-                    </div>
-                  </div>
                   <DashboardBody backend={backend!} dash={dash} nonce={nonce} onAsk={(p) => openBuild(p)} />
-                  <p className="text-muted-foreground pt-2 text-center text-xs">
-                    {backend!.mode === "live" ? "Data diambil langsung dari database kamu dengan query baca saja." : "Mode demo. Semua angka adalah data contoh."}
-                  </p>
                 </>
               )
             ) : view.kind === "new" ? (
@@ -601,6 +571,68 @@ export function App() {
       </SidebarProvider>
       <Toaster theme={resolved} position="bottom-center" />
     </TooltipProvider>
+  )
+}
+
+function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={onClick} aria-label={label}>
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Description, section notes and sources live here instead of stacked above the widgets. */
+function AboutDashboard({ dash, conns }: { dash: Dashboard; conns: Connection[] }) {
+  const notes = dash.spec.sections.filter((s) => s.note)
+  const count = dash.spec.sections.reduce((n, s) => n + s.widgets.length, 0)
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-xs" className="text-muted-foreground shrink-0" aria-label="Tentang dashboard ini">
+          <InfoIcon />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 p-0">
+        <Frame spacing="sm" className="rounded-[inherit] border-0">
+          <FrameHeader>
+            <FrameTitle>{dash.title}</FrameTitle>
+            {dash.description ? <FrameDescription className="text-xs">{dash.description}</FrameDescription> : null}
+          </FrameHeader>
+          <FramePanel className="flex flex-col gap-3 text-xs">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+              <dt className="text-muted-foreground">Versi</dt>
+              <dd>
+                {dash.version || 1}, {relTime(dash.updated_at)}
+              </dd>
+              <dt className="text-muted-foreground">Widget</dt>
+              <dd>{count}</dd>
+              {conns.length ? (
+                <>
+                  <dt className="text-muted-foreground">Sumber</dt>
+                  <dd>{conns.map((c) => c.name).join(", ")}</dd>
+                </>
+              ) : null}
+            </dl>
+            {notes.length ? (
+              <div className="flex flex-col gap-2 border-t pt-3">
+                {notes.map((s, i) => (
+                  <div key={i}>
+                    <div className="font-medium">{s.title}</div>
+                    <div className="text-muted-foreground">{s.note}</div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </FramePanel>
+        </Frame>
+      </PopoverContent>
+    </Popover>
   )
 }
 

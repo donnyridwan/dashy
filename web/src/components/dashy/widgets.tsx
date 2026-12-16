@@ -1,28 +1,18 @@
+// Dashboard renderer in the ReUI block idiom: one stats strip for every KPI, and each
+// other widget as a Frame (title row on the frame, content on a raised panel).
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Label,
-  LabelList,
-  Pie,
-  PieChart,
-  ReferenceLine,
-  XAxis,
-  YAxis,
-} from "recharts"
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ReferenceLine, XAxis, YAxis } from "recharts"
 import { type ColumnDef, type PaginationState, type SortingState, useTable } from "@tanstack/react-table"
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
   CodeIcon,
+  InfoIcon,
   MoreHorizontalIcon,
   RefreshCwIcon,
+  SearchIcon,
   SparklesIcon,
-  TriangleAlertIcon,
+  TrashIcon,
+  TrendingDownIcon,
+  TrendingUpIcon,
 } from "lucide-react"
 
 import { Badge } from "@/components/reui/badge"
@@ -31,8 +21,8 @@ import { DataGridColumnHeader } from "@/components/reui/data-grid/data-grid-colu
 import { DataGridPagination } from "@/components/reui/data-grid/data-grid-pagination"
 import { DataGridScrollArea } from "@/components/reui/data-grid/data-grid-scroll-area"
 import { DataGridTable } from "@/components/reui/data-grid/data-grid-table"
+import { Frame, FrameFooter, FrameHeader, FramePanel, FrameTitle } from "@/components/reui/frame"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
@@ -43,9 +33,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Progress } from "@/components/ui/progress"
-import { Separator } from "@/components/ui/separator"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { Backend } from "@/lib/api"
 import { columnFormat, fmtFull, fmtLabel, fmtv, isNum, num } from "@/lib/format"
 import type { Dashboard, Format, Widget, WidgetData } from "@/lib/types"
@@ -53,7 +43,7 @@ import { cn } from "@/lib/utils"
 
 const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)", "var(--chart-7)", "var(--chart-8)"]
 
-/* ------------------------------------------------------------------ data hook */
+/* ------------------------------------------------------------------ data */
 
 type Load = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; data: WidgetData }
 
@@ -74,17 +64,9 @@ function useWidgetData(backend: Backend, dashId: string, key: string, nonce: num
   return [load, () => setOwn((n) => n + 1)]
 }
 
-/* ------------------------------------------------------------------ shell */
+const numericSeries = (d: WidgetData, max = 3) => d.columns.slice(1).filter((c) => d.rows.some((r) => isNum(r[c]))).slice(0, max)
 
-interface ShellProps {
-  w: Widget
-  onReload: () => void
-  onAsk: (prompt: string) => void
-  children: ReactNode
-  className?: string
-  footer?: ReactNode
-  bodyClassName?: string
-}
+/* ------------------------------------------------------------------ widget menu */
 
 function WidgetMenu({ w, onReload, onAsk }: { w: Widget; onReload: () => void; onAsk: (p: string) => void }) {
   const [sql, setSql] = useState(false)
@@ -92,8 +74,8 @@ function WidgetMenu({ w, onReload, onAsk }: { w: Widget; onReload: () => void; o
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="-me-1.5 -mt-1" aria-label={`Opsi ${w.title}`}>
-            <MoreHorizontalIcon aria-hidden="true" />
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground -me-1" aria-label={`Opsi ${w.title}`}>
+            <MoreHorizontalIcon />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
@@ -111,11 +93,9 @@ function WidgetMenu({ w, onReload, onAsk }: { w: Widget; onReload: () => void; o
             ) : null}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem variant="destructive" onSelect={() => onAsk(`Hapus widget "${w.title}" dari dashboard ini.`)}>
-              <TriangleAlertIcon /> Minta hapus widget
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
+          <DropdownMenuItem variant="destructive" onSelect={() => onAsk(`Hapus widget "${w.title}" dari dashboard ini.`)}>
+            <TrashIcon /> Minta hapus widget
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {w.sql ? (
@@ -125,9 +105,7 @@ function WidgetMenu({ w, onReload, onAsk }: { w: Widget; onReload: () => void; o
               <DialogTitle>{w.title}</DialogTitle>
               <DialogDescription>Query baca yang dijalankan untuk widget ini.</DialogDescription>
             </DialogHeader>
-            <pre className="bg-muted max-h-[60vh] overflow-auto rounded-lg p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">
-              {w.sql}
-            </pre>
+            <pre className="bg-muted max-h-[60vh] overflow-auto rounded-lg p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">{w.sql}</pre>
           </DialogContent>
         </Dialog>
       ) : null}
@@ -135,90 +113,163 @@ function WidgetMenu({ w, onReload, onAsk }: { w: Widget; onReload: () => void; o
   )
 }
 
-function Shell({ w, onReload, onAsk, children, className, footer, bodyClassName }: ShellProps) {
+function Info({ text }: { text: string }) {
+  if (!text) return null
   return (
-    <Card className={cn("min-w-0", className)}>
-      <CardHeader>
-        <CardTitle>{w.title}</CardTitle>
-        {w.subtitle ? <CardDescription>{w.subtitle}</CardDescription> : null}
-        <CardAction>
-          <WidgetMenu w={w} onReload={onReload} onAsk={onAsk} />
-        </CardAction>
-      </CardHeader>
-      <CardContent className={cn("flex flex-1 flex-col", bodyClassName)}>{children}</CardContent>
-      {footer}
-    </Card>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button type="button" className="text-muted-foreground/70 hover:text-foreground inline-flex shrink-0" aria-label={text}>
+          <InfoIcon className="size-3.5" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64">{text}</TooltipContent>
+    </Tooltip>
   )
 }
 
-function Note({ children, tone }: { children: ReactNode; tone?: "error" }) {
+function Dots({ items }: { items: { label: string; color: string; dashed?: boolean }[] }) {
+  if (items.length < 2) return null
   return (
-    <div
-      className={cn(
-        "flex min-h-24 flex-1 items-center justify-center rounded-lg border border-dashed p-4 text-center text-sm",
-        tone === "error" ? "border-destructive/30 text-destructive" : "text-muted-foreground",
-      )}
-    >
+    <div className="text-muted-foreground hidden items-center gap-3 text-xs @lg/w:flex">
+      {items.map((i) => (
+        <span key={i.label} className="inline-flex max-w-32 items-center gap-1.5">
+          <span className={cn("size-2 shrink-0 rounded-full", i.dashed && "opacity-60")} style={{ background: i.color }} />
+          <span className="truncate">{i.label}</span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ frame shell */
+
+function WidgetFrame({
+  w,
+  load,
+  onReload,
+  onAsk,
+  aside,
+  footer,
+  className,
+  children,
+  flushPanel,
+}: {
+  w: Widget
+  load: Load
+  onReload: () => void
+  onAsk: (p: string) => void
+  aside?: ReactNode
+  footer?: ReactNode
+  className?: string
+  children: ReactNode
+  flushPanel?: boolean
+}) {
+  const ok = load.state === "ok" && load.data.rows.length > 0
+  let body = children
+  if (load.state === "loading") body = <Skeleton className="h-[220px] w-full rounded-lg" />
+  else if (load.state === "error") body = <Empty tone="error">Query gagal: {load.message}</Empty>
+  else if (!ok) body = <Empty>Query berjalan, tapi tidak ada baris untuk ditampilkan.</Empty>
+  return (
+    <Frame spacing="sm" className={cn("@container/w min-w-0", className)}>
+      <FrameHeader className="min-h-10 flex-row items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <FrameTitle className="truncate font-medium">{w.title}</FrameTitle>
+          <Info text={w.subtitle} />
+        </div>
+        {ok ? aside : null}
+        <WidgetMenu w={w} onReload={onReload} onAsk={onAsk} />
+      </FrameHeader>
+      <FramePanel className={cn("flex flex-col", flushPanel && ok && "p-0")}>{body}</FramePanel>
+      {footer && ok ? <FrameFooter>{footer}</FrameFooter> : null}
+    </Frame>
+  )
+}
+
+function Empty({ children, tone }: { children: ReactNode; tone?: "error" }) {
+  return (
+    <div className={cn("flex min-h-40 flex-1 items-center justify-center p-4 text-center text-sm", tone === "error" ? "text-destructive" : "text-muted-foreground")}>
       {children}
     </div>
   )
 }
 
-/* ------------------------------------------------------------------ KPI (card-15) */
+/* ------------------------------------------------------------------ stats strip (all KPIs) */
 
 const DELTA = /^([+\-−])\s?([\d.,]+\s?(?:%|pt|poin))\s*(.*)$/i
+const LOWER_IS_BETTER = /retur|biaya|beban|churn|terlambat|keluhan|gagal|pengeluaran|melewati|lewat|hutang|utang|piutang|komplain/i
 
-export function KpiWidget({ w, load, onReload, onAsk }: { w: Widget; load: Load; onReload: () => void; onAsk: (p: string) => void }) {
-  let value: ReactNode = <Skeleton className="h-8 w-28" />
-  let note: ReactNode = w.subtitle || null
+function StatCell({ backend, dash, w, k, nonce }: { backend: Backend; dash: Dashboard; w: Widget; k: string; nonce: number }) {
+  const [load] = useWidgetData(backend, dash.id, k, nonce)
+  let value: ReactNode = <Skeleton className="h-7 w-24" />
+  let delta: ReactNode = null
+  let note: ReactNode = null
   if (load.state === "error") {
     value = <span className="text-muted-foreground">—</span>
-    note = <span className="text-destructive">Query gagal: {load.message}</span>
+    note = <span className="text-destructive">Query gagal</span>
   }
   if (load.state === "ok") {
     const { columns, rows } = load.data
     const r = rows[0] ?? {}
     value = fmtv(r[columns[0]], w.format)
     const extra = columns[1] != null && r[columns[1]] != null ? String(r[columns[1]]) : null
-    if (extra) {
-      const m = extra.match(DELTA)
-      if (m) {
-        const up = m[1] === "+"
-        const good = /retur|biaya|beban|churn|terlambat|keluhan|gagal|pengeluaran/i.test(w.title) ? !up : up
-        note = (
-          <span className="flex flex-wrap items-center gap-1.5">
-            <Badge variant={good ? "success-light" : "destructive-light"}>
-              {up ? <ArrowUpIcon aria-hidden="true" /> : <ArrowDownIcon aria-hidden="true" />}
-              {m[2]}
-            </Badge>
-            <span>{m[3] || w.subtitle}</span>
-          </span>
-        )
-      } else note = extra
-    }
+    const m = extra?.match(DELTA)
+    if (m) {
+      const up = m[1] === "+"
+      const good = LOWER_IS_BETTER.test(w.title) ? !up : up
+      delta = (
+        <Badge variant={good ? "success-light" : "destructive-light"} size="sm">
+          {up ? <TrendingUpIcon /> : <TrendingDownIcon />}
+          {up ? "+" : "−"}
+          {m[2]}
+        </Badge>
+      )
+      note = m[3] || null
+    } else note = extra
   }
   return (
-    <Card className="min-w-0">
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="text-muted-foreground text-sm font-medium">{w.title}</h3>
-          <WidgetMenu w={w} onReload={onReload} onAsk={onAsk} />
-        </div>
-        <div className="space-y-2.5">
-          <div className="text-foreground truncate text-2xl font-medium tracking-tight tabular-nums">{value}</div>
-          <Separator />
-          <div className="text-muted-foreground min-h-4 text-xs">{note}</div>
-        </div>
-      </CardContent>
-    </Card>
+    <div className="bg-card flex min-w-0 flex-col gap-1.5 p-4">
+      <div className="flex items-center gap-1.5">
+        <span className="text-muted-foreground truncate text-xs font-medium">{w.title}</span>
+        <Info text={w.subtitle} />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-foreground text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
+        {delta}
+      </div>
+      {note ? <span className="text-muted-foreground line-clamp-1 text-xs">{note}</span> : null}
+    </div>
   )
 }
 
-/* ------------------------------------------------------------------ helpers for charts */
-
-function numericSeries(d: WidgetData, max = 3) {
-  return d.columns.slice(1).filter((c) => d.rows.some((r) => isNum(r[c]))).slice(0, max)
+function StatsStrip({ backend, dash, items, nonce }: { backend: Backend; dash: Dashboard; items: { w: Widget; k: string }[]; nonce: number }) {
+  const n = items.length
+  const cols = n <= 4 ? n : n === 5 ? 5 : n === 6 ? 3 : 4
+  return (
+    <Frame spacing="sm">
+      <FramePanel className="p-0">
+        <div
+          className={cn(
+            "bg-border grid grid-cols-1 gap-px @md/dash:grid-cols-2",
+            cols === 3 && "@4xl/dash:grid-cols-3",
+            cols === 4 && "@4xl/dash:grid-cols-4",
+            cols === 5 && "@4xl/dash:grid-cols-5",
+          )}
+        >
+          {items.map(({ w, k }) => (
+            <StatCell key={k} backend={backend} dash={dash} w={w} k={k} nonce={nonce} />
+          ))}
+          {/* close the hairline grid when the last row is short */}
+          {Array.from({ length: (cols - (n % cols)) % cols }).map((_, i) => (
+            <div key={i} className="bg-card hidden @4xl/dash:block" />
+          ))}
+          {n % 2 === 1 ? <div className="bg-card hidden @md/dash:block @4xl/dash:hidden" /> : null}
+        </div>
+      </FramePanel>
+    </Frame>
+  )
 }
+
+/* ------------------------------------------------------------------ line / area */
 
 function TooltipRow({ k, label, value }: { k: string; label: string; value: string }) {
   return (
@@ -232,28 +283,9 @@ function TooltipRow({ k, label, value }: { k: string; label: string; value: stri
   )
 }
 
-function Legend({ items }: { items: { label: string; color: string; dashed?: boolean }[] }) {
-  if (items.length < 2) return null
-  return (
-    <div className="text-muted-foreground mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-      {items.map((i) => (
-        <span key={i.label} className="inline-flex items-center gap-1.5">
-          <span
-            className={cn("h-0.5 w-3.5 rounded-full", i.dashed && "bg-transparent border-t-2 border-dashed")}
-            style={i.dashed ? { borderColor: i.color } : { background: i.color }}
-          />
-          {i.label}
-        </span>
-      ))}
-    </div>
-  )
-}
+const axisWidth = (labels: string[]) => Math.min(96, Math.max(32, Math.max(...labels.map((l) => l.length)) * 7.8 + 16))
 
-const axisWidth = (labels: string[]) => Math.min(96, Math.max(36, Math.max(...labels.map((l) => l.length)) * 7.4 + 14))
-
-/* ------------------------------------------------------------------ line (chart-13) */
-
-function LineChartBody({ w, d }: { w: Widget; d: WidgetData }) {
+function lineModel(w: Widget, d: WidgetData) {
   const series = numericSeries(d)
   const many = d.rows.length > 24
   const data = d.rows.map((r) => {
@@ -261,41 +293,65 @@ function LineChartBody({ w, d }: { w: Widget; d: WidgetData }) {
     series.forEach((c, k) => (o["s" + k] = isNum(r[c]) ? Number(r[c]) : null))
     return o
   })
+  const first = data.map((o) => o.s0 as number | null).filter((v): v is number => v != null)
   const config = Object.fromEntries(series.map((c, k) => ["s" + k, { label: c, color: COLORS[k] }])) satisfies ChartConfig
+  return { series, data, first, config, w }
+}
+
+function LineBody({ m }: { m: ReturnType<typeof lineModel> }) {
+  const { series, data, first, config, w } = m
+  if (!series.length || !first.length) return <Empty>Query tidak punya kolom angka untuk digambar.</Empty>
   const vals = data.flatMap((o) => series.map((_, k) => o["s" + k] as number | null)).filter((v): v is number => v != null)
   if (w.target != null) vals.push(w.target)
   const yw = axisWidth([fmtv(Math.max(...vals, 0), w.format), fmtv(Math.min(...vals, 0), w.format)])
-  if (!series.length) return <Note>Query tidak punya kolom angka untuk digambar.</Note>
-  const gid = `g-${w.title.replace(/\W/g, "")}-${series.length}`
+  const last = first[first.length - 1]
+  const prev = first.length > 1 ? first[first.length - 2] : null
+  const change = prev ? ((last - prev) / Math.abs(prev)) * 100 : null
+  const gid = "ln" + w.title.replace(/\W/g, "").slice(0, 24) + series.length
   return (
-    <>
-      <Legend
-        items={[
-          ...series.map((c, k) => ({ label: c, color: COLORS[k], dashed: k > 0 })),
-          ...(w.target != null ? [{ label: "Target", color: "var(--muted-foreground)", dashed: true }] : []),
-        ]}
-      />
-      <ChartContainer config={config} className="aspect-auto h-[240px] w-full lg:h-auto lg:min-h-[240px] lg:flex-1">
-        <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+    <div className="flex flex-1 flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0">
+          <div className="text-muted-foreground truncate text-xs">{series[0].replace(/_/g, " ")} · terakhir</div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(last, w.format)}</span>
+            {change != null && Number.isFinite(change) ? (
+              <span className={cn("text-xs font-medium tabular-nums", change >= 0 ? "text-success" : "text-destructive")}>
+                {change >= 0 ? "+" : ""}
+                {num(change)}%
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <div className="text-muted-foreground flex gap-2 text-xs">
+          <span>
+            Min <b className="text-foreground font-medium tabular-nums">{fmtv(Math.min(...first), w.format)}</b>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            Maks <b className="text-foreground font-medium tabular-nums">{fmtv(Math.max(...first), w.format)}</b>
+          </span>
+        </div>
+      </div>
+      <ChartContainer config={config} className="aspect-auto h-[220px] w-full @4xl/dash:h-auto @4xl/dash:min-h-[220px] @4xl/dash:flex-1">
+        <AreaChart data={data} margin={{ top: 6, right: 6, bottom: 0, left: 0 }}>
           <defs>
             <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--color-s0)" stopOpacity={0.35} />
+              <stop offset="5%" stopColor="var(--color-s0)" stopOpacity={0.28} />
               <stop offset="95%" stopColor="var(--color-s0)" stopOpacity={0.02} />
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} strokeDasharray="3 3" />
-          <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
-          <YAxis width={yw} tickLine={false} axisLine={false} tickFormatter={(v) => fmtv(v, w.format)} />
+          <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={28} />
+          <YAxis width={yw} tickLine={false} axisLine={false} tickFormatter={(v) => fmtv(v, w.format)} tickCount={4} />
           <ChartTooltip
-            cursor={false}
+            cursor={{ stroke: "var(--border)" }}
             content={
               <ChartTooltipContent
                 indicator="dot"
-                className="min-w-44 gap-2.5"
-                labelFormatter={(l) => <div className="border-border/50 mb-0.5 border-b pb-2 text-xs font-medium">{String(l)}</div>}
-                formatter={(value, name) => (
-                  <TooltipRow k={String(name)} label={config[String(name)]?.label ?? String(name)} value={fmtFull(value, w.format)} />
-                )}
+                className="min-w-44 gap-2"
+                labelFormatter={(l) => <div className="border-border/50 border-b pb-1.5 text-xs font-medium">{String(l)}</div>}
+                formatter={(value, name) => <TooltipRow k={String(name)} label={config[String(name)]?.label ?? String(name)} value={fmtFull(value, w.format)} />}
               />
             }
           />
@@ -315,149 +371,144 @@ function LineChartBody({ w, d }: { w: Widget; d: WidgetData }) {
                 key={k}
                 dataKey={"s" + k}
                 type="monotone"
-                connectNulls={false}
                 fill={k === 0 ? `url(#${gid})` : "none"}
                 stroke={`var(--color-s${k})`}
                 strokeWidth={k === 0 ? 2 : 1.5}
                 strokeDasharray={k === 0 ? undefined : "4 4"}
-                dot={data.length <= 12 && k === 0 ? { r: 3, fill: "var(--card)", strokeWidth: 2 } : false}
-                activeDot={{ r: 4 }}
+                dot={false}
+                activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--background)" }}
               />
             ))}
         </AreaChart>
       </ChartContainer>
-    </>
+    </div>
   )
 }
 
-/* ------------------------------------------------------------------ bar (chart-1 / chart-12) */
+/* ------------------------------------------------------------------ bars */
 
-function BarChartBody({ w, d }: { w: Widget; d: WidgetData }) {
+/** Ranked pill bars for categories. */
+function RankBars({ w, d }: { w: Widget; d: WidgetData }) {
+  const col = numericSeries(d, 1)[0]
+  const rows = d.rows.map((r) => ({ label: fmtLabel(r[d.columns[0]]), v: Number(r[col]) || 0 }))
+  const max = Math.max(...rows.map((r) => Math.abs(r.v)), 1)
+  return (
+    <ul className="flex flex-col gap-2">
+      {rows.map((r, i) => {
+        const c = COLORS[i % 5]
+        const pct = Math.max(4, (Math.abs(r.v) / max) * 100)
+        return (
+          <li key={i} className="flex items-center gap-3">
+            <div className="bg-muted relative h-8 min-w-0 flex-1 overflow-hidden rounded-full">
+              <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${pct}%`, background: `color-mix(in oklch, ${c} 28%, transparent)` }} />
+              <div className="relative flex h-full items-center gap-2 px-3 text-sm">
+                <span className="size-1.5 shrink-0 rounded-full" style={{ background: c }} />
+                <span className="truncate">{r.label}</span>
+              </div>
+            </div>
+            <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums" style={{ color: c }}>
+              {fmtv(r.v, w.format)}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function ColumnBars({ w, d }: { w: Widget; d: WidgetData }) {
   const series = numericSeries(d)
-  const labels = d.rows.map((r) => fmtLabel(r[d.columns[0]], d.rows.length > 24))
-  const data = d.rows.map((r, i) => {
-    const o: Record<string, unknown> = { label: labels[i] }
+  const data = d.rows.map((r) => {
+    const o: Record<string, unknown> = { label: fmtLabel(r[d.columns[0]], d.rows.length > 24) }
     series.forEach((c, k) => (o["s" + k] = isNum(r[c]) ? Number(r[c]) : 0))
     return o
   })
   const config = Object.fromEntries(series.map((c, k) => ["s" + k, { label: c, color: COLORS[k] }])) satisfies ChartConfig
-  if (!series.length) return <Note>Query tidak punya kolom angka untuk digambar.</Note>
-  const longLabels = Math.max(...labels.map((l) => l.length)) > 8
-  const horizontal = series.length === 1 && longLabels && data.length <= 12
-  const tooltip = (
-    <ChartTooltip
-      cursor={{ fill: "var(--muted)", opacity: 0.5 }}
-      content={
-        <ChartTooltipContent
-          className="min-w-40 gap-2"
-          labelFormatter={(l) => <div className="text-xs font-medium">{String(l)}</div>}
-          formatter={(value, name) => (
-            <TooltipRow k={String(name)} label={config[String(name)]?.label ?? String(name)} value={fmtFull(value, w.format)} />
-          )}
-        />
-      }
-    />
-  )
-  if (horizontal) {
-    const yw = Math.min(140, axisWidth(labels))
-    return (
-      <ChartContainer config={config} className="aspect-auto w-full" style={{ height: Math.max(160, data.length * 40 + 16) }}>
-        <BarChart data={data} layout="vertical" margin={{ left: 0, right: 64, top: 0, bottom: 0 }} barCategoryGap={8}>
-          <XAxis type="number" dataKey="s0" hide />
-          <YAxis dataKey="label" type="category" tickLine={false} axisLine={false} width={yw} tickMargin={6} />
-          {tooltip}
-          <Bar dataKey="s0" fill="var(--color-s0)" radius={6}>
-            <LabelList dataKey="s0" position="right" offset={8} className="fill-foreground text-xs font-medium" formatter={(v: unknown) => fmtv(v, w.format)} />
-          </Bar>
-        </BarChart>
-      </ChartContainer>
-    )
-  }
+  const [active, setActive] = useState<number | null>(null)
   const max = Math.max(...data.flatMap((o) => series.map((_, k) => o["s" + k] as number)), 0)
   return (
-    <>
-      <Legend items={series.map((c, k) => ({ label: c, color: COLORS[k] }))} />
-      <ChartContainer config={config} className="aspect-auto h-[240px] w-full lg:h-auto lg:min-h-[240px] lg:flex-1">
-        <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
-          <CartesianGrid vertical={false} strokeDasharray="3 3" />
-          <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={8} />
-          <YAxis width={axisWidth([fmtv(max, w.format)])} tickLine={false} axisLine={false} tickFormatter={(v) => fmtv(v, w.format)} />
-          {tooltip}
-          {w.target != null ? <ReferenceLine y={w.target} stroke="var(--muted-foreground)" strokeDasharray="4 4" /> : null}
-          {series.map((_, k) => (
-            <Bar key={k} dataKey={"s" + k} fill={`var(--color-s${k})`} radius={[5, 5, 0, 0]} maxBarSize={36} />
-          ))}
-        </BarChart>
-      </ChartContainer>
-    </>
+    <ChartContainer config={config} className="aspect-auto h-[240px] w-full">
+      <BarChart
+        data={data}
+        margin={{ top: 6, right: 4, bottom: 0, left: 0 }}
+        onMouseLeave={() => setActive(null)}
+        onMouseMove={(s) => setActive(s && typeof s.activeTooltipIndex === "number" ? s.activeTooltipIndex : s?.activeTooltipIndex != null ? Number(s.activeTooltipIndex) : null)}
+      >
+        <CartesianGrid vertical={false} strokeDasharray="3 3" />
+        <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={6} />
+        <YAxis width={axisWidth([fmtv(max, w.format)])} tickLine={false} axisLine={false} tickFormatter={(v) => fmtv(v, w.format)} tickCount={4} />
+        <ChartTooltip
+          cursor={false}
+          content={
+            <ChartTooltipContent
+              className="min-w-40 gap-2"
+              labelFormatter={(l) => <div className="text-xs font-medium">{String(l)}</div>}
+              formatter={(value, name) => <TooltipRow k={String(name)} label={config[String(name)]?.label ?? String(name)} value={fmtFull(value, w.format)} />}
+            />
+          }
+        />
+        {w.target != null ? <ReferenceLine y={w.target} stroke="var(--muted-foreground)" strokeDasharray="4 4" /> : null}
+        {series.map((_, k) => (
+          <Bar key={k} dataKey={"s" + k} fill={`var(--color-s${k})`} radius={4} maxBarSize={28}>
+            {data.map((_, i) => (
+              <Cell key={i} fillOpacity={active == null || active === i ? 1 : 0.35} />
+            ))}
+          </Bar>
+        ))}
+      </BarChart>
+    </ChartContainer>
   )
 }
 
-/* ------------------------------------------------------------------ donut (chart-19) */
+const isRank = (d: WidgetData) => {
+  if (numericSeries(d).length !== 1 || d.rows.length > 12) return false
+  return !d.rows.every((r) => /^\d{4}-\d{2}/.test(String(r[d.columns[0]] ?? ""))) // time axes stay as columns
+}
+
+/* ------------------------------------------------------------------ donut */
 
 function DonutBody({ w, d }: { w: Widget; d: WidgetData }) {
-  const items = d.rows.slice(0, 8).map((r, i) => ({
-    key: "p" + i,
-    name: fmtLabel(r[d.columns[0]]),
-    value: Math.max(0, Number(r[d.columns[1]]) || 0),
-    fill: `url(#dn-${i})`,
-  }))
+  const items = d.rows.slice(0, 8).map((r, i) => ({ key: "p" + i, name: fmtLabel(r[d.columns[0]]), value: Math.max(0, Number(r[d.columns[1]]) || 0) }))
   const total = items.reduce((s, x) => s + x.value, 0) || 1
   const config = Object.fromEntries(items.map((x, i) => [x.key, { label: x.name, color: COLORS[i] }])) satisfies ChartConfig
   return (
-    <div className="@container flex flex-1 flex-col justify-center"><div className="flex flex-col gap-5 @lg:flex-row @lg:items-center @lg:justify-center @lg:gap-10">
-      <ChartContainer config={config} className="mx-auto aspect-square w-full max-w-[200px] shrink-0">
-        <PieChart>
-          <defs>
-            {items.map((x, i) => (
-              <linearGradient key={x.key} id={`dn-${i}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={COLORS[i]} stopOpacity={1} />
-                <stop offset="100%" stopColor={COLORS[i]} stopOpacity={0.82} />
-              </linearGradient>
-            ))}
-          </defs>
-          <ChartTooltip
-            content={
-              <ChartTooltipContent
-                className="min-w-40"
-                nameKey="key"
-                formatter={(value, _n, item) => (
-                  <TooltipRow k={item.payload.key} label={item.payload.name} value={`${fmtFull(value, w.format)} · ${Math.round((Number(value) / total) * 100)}%`} />
-                )}
+    <div className="@container">
+      <div className="flex flex-col items-center gap-5 @md:flex-row @md:gap-8">
+        <div className="relative size-40 shrink-0">
+          <ChartContainer config={config} className="aspect-square size-40">
+            <PieChart>
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    className="min-w-40"
+                    nameKey="key"
+                    hideLabel
+                    formatter={(value, _n, item) => <TooltipRow k={item.payload.key} label={item.payload.name} value={fmtFull(value, w.format)} />}
+                  />
+                }
               />
-            }
-          />
-          <Pie data={items} dataKey="value" nameKey="key" innerRadius="62%" outerRadius="92%" cornerRadius={6} paddingAngle={items.length > 1 ? 3 : 0} stroke="var(--card)" strokeWidth={3}>
-            {items.map((x) => (
-              <Cell key={x.key} fill={x.fill} />
-            ))}
-            <Label
-              content={({ viewBox }) =>
-                viewBox && "cx" in viewBox && "cy" in viewBox ? (
-                  <text x={viewBox.cx} y={viewBox.cy} textAnchor="middle" dominantBaseline="middle">
-                    <tspan x={viewBox.cx} y={viewBox.cy} className="fill-foreground text-xl font-semibold">
-                      {fmtv(total, w.format)}
-                    </tspan>
-                    <tspan x={viewBox.cx} y={(viewBox.cy || 0) + 20} className="fill-muted-foreground text-xs">
-                      total
-                    </tspan>
-                  </text>
-                ) : null
-              }
-            />
-          </Pie>
-        </PieChart>
-      </ChartContainer>
-      <ul className="grid min-w-0 flex-1 gap-2 text-sm @lg:max-w-sm">
-        {items.map((x, i) => (
-          <li key={x.key} className="flex items-center gap-2">
-            <span className="size-2.5 shrink-0 rounded-xs" style={{ background: COLORS[i] }} />
-            <span className="text-muted-foreground min-w-0 flex-1 truncate">{x.name}</span>
-            <span className="text-muted-foreground text-xs tabular-nums">{fmtv(x.value, w.format)}</span>
-            <span className="w-10 text-right font-medium tabular-nums">{Math.round((x.value / total) * 100)}%</span>
-          </li>
-        ))}
-      </ul>
+              <Pie data={items} dataKey="value" nameKey="key" innerRadius={54} outerRadius={76} paddingAngle={items.length > 1 ? 3 : 0} cornerRadius={4} strokeWidth={0}>
+                {items.map((x, i) => (
+                  <Cell key={x.key} fill={COLORS[i]} />
+                ))}
+              </Pie>
+            </PieChart>
+          </ChartContainer>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-muted-foreground text-[11px]">Total</span>
+            <span className="text-base font-semibold tabular-nums">{fmtv(total, w.format)}</span>
+          </div>
+        </div>
+        <ul className="w-full min-w-0 flex-1 divide-y @2xl:max-w-lg">
+          {items.map((x, i) => (
+            <li key={x.key} className="flex items-center gap-2 py-2 text-sm first:pt-0 last:pb-0">
+              <span className="size-2 shrink-0 rounded-full" style={{ background: COLORS[i] }} />
+              <span className="min-w-0 flex-1 truncate">{x.name}</span>
+              <span className="font-medium tabular-nums">{fmtv(x.value, w.format)}</span>
+              <span className="text-muted-foreground w-11 text-right text-xs tabular-nums">{num((x.value / total) * 100)}%</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   )
@@ -468,74 +519,82 @@ function DonutBody({ w, d }: { w: Widget; d: WidgetData }) {
 function ProgressBody({ w, d }: { w: Widget; d: WidgetData }) {
   const [c0, c1, c2] = d.columns
   return (
-    <div className="grid gap-4">
+    <ul className="flex flex-col gap-4">
       {d.rows.map((r, i) => {
         const v = Number(r[c1])
         const t = c2 ? Number(r[c2]) : null
-        const p = Math.max(0, Math.min(100, t ? (v / t) * 100 : v))
+        const p = Math.max(0, t ? (v / t) * 100 : v)
+        const over = p >= 100
         return (
-          <div key={i} className="grid gap-1.5">
-            <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="min-w-0 truncate">{fmtLabel(r[c0])}</span>
-              <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-                {t ? (
-                  <>
-                    <span className="text-foreground font-medium">{num(p, 0)}%</span> · {fmtv(v, w.format)} dari {fmtv(t, w.format)}
-                  </>
-                ) : (
-                  <span className="text-foreground font-medium">{fmtv(v, "percent")}</span>
-                )}
-              </span>
+          <li key={i} className="flex flex-col gap-1.5">
+            <div className="flex items-baseline gap-2 text-sm">
+              <span className="min-w-0 flex-1 truncate font-medium">{fmtLabel(r[c0])}</span>
+              {t ? (
+                <span className="text-muted-foreground hidden text-xs tabular-nums sm:inline">
+                  {fmtv(v, w.format)} / {fmtv(t, w.format)}
+                </span>
+              ) : null}
+              <span className={cn("w-12 text-right text-sm font-semibold tabular-nums", over && "text-success")}>{num(p, 0)}%</span>
             </div>
-            <Progress value={p} className="h-1.5 [&>[data-slot=progress-indicator]]:bg-(--c)" style={{ "--c": p >= 100 ? "var(--chart-3)" : "var(--chart-1)" } as CSSProperties} />
-          </div>
+            <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+              <div className="h-full rounded-full" style={{ width: `${Math.min(100, p)}%`, background: over ? "var(--chart-3)" : "var(--chart-1)" }} />
+            </div>
+          </li>
         )
       })}
-    </div>
+    </ul>
   )
 }
 
-/* ------------------------------------------------------------------ table (data-grid) */
+/* ------------------------------------------------------------------ table */
 
-const STATUS_TONE: [RegExp, "success-outline" | "warning-outline" | "destructive-outline" | "info-outline"][] = [
-  [/dibayar|selesai|aktif|diterima|lunas|sukses|berhasil|baik|aman|tercapai|done|paid|active|success|\bok\b/i, "success-outline"],
-  [/hampir|waspada|mendekati|menunggu|pending|tertunda|perlu|draft|draf|warning/i, "warning-outline"],
-  [/lewat|habis|melebihi|kritis|batal|gagal|ditolak|blokir|expired|kedaluwarsa|cancel|fail|blocked|over/i, "destructive-outline"],
-  [/dikirim|proses|berjalan|shipped|processing|stabil/i, "info-outline"],
+const STATUS_TONE: [RegExp, "success-light" | "warning-light" | "destructive-light" | "info-light"][] = [
+  [/hampir|waspada|mendekati|menunggu|pending|tertunda|perlu|draft|draf|warning|risk/i, "warning-light"],
+  [/lewat|habis|melebihi|kritis|batal|gagal|ditolak|blokir|expired|kedaluwarsa|cancel|fail|blocked|over/i, "destructive-light"],
+  [/dibayar|selesai|aktif|diterima|lunas|sukses|berhasil|baik|aman|tercapai|done|paid|active|success|\bok\b/i, "success-light"],
+  [/dikirim|proses|berjalan|shipped|processing|stabil/i, "info-light"],
 ]
 
-function TableBody({ w, d }: { w: Widget; d: WidgetData }) {
-  const pageSize = 10
-  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize })
+function TableFrame({ w, load, onReload, onAsk, className }: { w: Widget; load: Load; onReload: () => void; onAsk: (p: string) => void; className?: string }) {
+  const d = useMemo(() => (load.state === "ok" ? load.data : { columns: [] as string[], rows: [] as Record<string, unknown>[] }), [load])
+  const [q, setQ] = useState("")
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 })
   const [sorting, setSorting] = useState<SortingState>([])
   const numericCols = useMemo(() => new Set(d.columns.filter((c) => d.rows.some((r) => isNum(r[c])) && d.rows.every((r) => r[c] == null || isNum(r[c])))), [d])
-  const data = useMemo(() => d.rows.map((r, i) => ({ ...r, __i: i })), [d])
+  const data = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    return d.rows.map((r, i) => ({ ...r, __i: i }) as Record<string, unknown>).filter((r) => !s || d.columns.some((c) => String(r[c] ?? "").toLowerCase().includes(s)))
+  }, [d, q])
 
   const columns = useMemo<ColumnDef<DataGridFeatures, Record<string, unknown>>[]>(
     () =>
       d.columns.map((c, ci) => {
         const isN = numericCols.has(c)
         const f: Format = columnFormat(c, w.columns ?? [], w.format)
-        const status = /status|keadaan|state/i.test(c)
+        const status = /status|keadaan|state|kondisi/i.test(c)
         return {
           id: "c" + ci,
           accessorFn: (r) => (isN ? Number(r[c]) : r[c]),
-          header: ({ column }) => <DataGridColumnHeader title={c} column={column} />,
+          header: ({ column }) => <DataGridColumnHeader title={c.replace(/_/g, " ")} column={column} />,
+          meta: isN ? { headerClassName: "[&>div]:w-full [&>div]:justify-end" } : undefined,
           cell: ({ row }) => {
             const v = row.original[c]
             if (status && v != null) {
               const tone = STATUS_TONE.find(([re]) => re.test(String(v)))?.[1]
-              return <Badge variant={tone ?? "outline"}>{String(v)}</Badge>
+              return (
+                <Badge variant={tone ?? "outline"} size="sm">
+                  {String(v)}
+                </Badge>
+              )
             }
             if (isN) {
               const n = Number(v)
               const text = f === "currency_idr" && Math.abs(n) < 1e9 ? fmtFull(n, f) : fmtv(n, f)
-              return <div className={cn("text-right font-medium tabular-nums", n < 0 && "text-destructive")}>{text}</div>
+              return <div className={cn("text-right tabular-nums", n < 0 && "text-destructive")}>{text}</div>
             }
-            return <span className={cn(ci === 0 && "text-foreground font-medium")}>{fmtLabel(v, true)}</span>
+            return <span className={cn("block truncate", ci === 0 && "text-foreground font-medium")}>{fmtLabel(v, true)}</span>
           },
-          meta: { headerClassName: isN ? "text-right [&>div]:justify-end" : undefined, cellClassName: isN ? "text-right" : undefined },
-          size: isN ? 120 : ci === 0 ? 200 : 150,
+          size: isN ? 130 : ci === 0 ? 200 : 160,
           enableSorting: true,
         } as ColumnDef<DataGridFeatures, Record<string, unknown>>
       }),
@@ -554,147 +613,118 @@ function TableBody({ w, d }: { w: Widget; d: WidgetData }) {
   })
 
   return (
-    <DataGrid table={table} recordCount={data.length} emptyMessage="Tidak ada baris" tableLayout={{ dense: true, headerBackground: true }}>
-      <div className="-mx-(--card-spacing,1.5rem) border-y">
+    <DataGrid table={table} recordCount={data.length} emptyMessage="Tidak ada baris yang cocok" tableLayout={{ headerBackground: true, width: "auto" }}>
+      <WidgetFrame
+        w={w}
+        load={load}
+        onReload={onReload}
+        onAsk={onAsk}
+        className={className}
+        flushPanel
+        aside={
+          d.rows.length > 6 ? (
+            <div className="relative hidden w-44 @md/w:block">
+              <SearchIcon className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari…" className="bg-background h-7 pl-8 text-xs" aria-label={`Cari di ${w.title}`} />
+            </div>
+          ) : (
+            <span className="text-muted-foreground text-xs tabular-nums">{d.rows.length} baris</span>
+          )
+        }
+        footer={
+          data.length > 10 ? (
+            <DataGridPagination rowsPerPageLabel="Baris per halaman" info="{from}–{to} dari {count}" previousPageLabel="Sebelumnya" nextPageLabel="Berikutnya" sizes={[10, 25, 50]} />
+          ) : null
+        }
+      >
         <DataGridScrollArea>
           <DataGridTable />
         </DataGridScrollArea>
-      </div>
-      {data.length > pageSize ? (
-        <div className="-mb-2 pt-2">
-          <DataGridPagination rowsPerPageLabel="Baris per halaman" info="{from}–{to} dari {count}" previousPageLabel="Sebelumnya" nextPageLabel="Berikutnya" sizes={[10, 25, 50]} />
-        </div>
-      ) : null}
+      </WidgetFrame>
     </DataGrid>
   )
 }
 
 /* ------------------------------------------------------------------ one widget */
 
-function ChartWidget({ w, load, onReload, onAsk, className }: { w: Widget; load: Load; onReload: () => void; onAsk: (p: string) => void; className?: string }) {
-  let body: ReactNode
-  if (load.state === "loading") body = <Skeleton className="min-h-[200px] w-full flex-1 rounded-lg" />
-  else if (load.state === "error") body = <Note tone="error">Query gagal: {load.message}</Note>
-  else if (!load.data.rows.length) body = <Note>Query berjalan, tapi tidak ada baris untuk ditampilkan.</Note>
-  else if (w.type === "line") body = <LineChartBody w={w} d={load.data} />
-  else if (w.type === "bar") body = <BarChartBody w={w} d={load.data} />
-  else if (w.type === "donut") body = <DonutBody w={w} d={load.data} />
-  else if (w.type === "progress") body = <ProgressBody w={w} d={load.data} />
-  else body = <TableBody w={w} d={load.data} />
-  return (
-    <Shell w={w} onReload={onReload} onAsk={onAsk} className={className} bodyClassName={w.type === "table" ? "pb-0" : undefined}>
-      {body}
-    </Shell>
-  )
-}
-
-function WidgetSlot({
-  backend,
-  dash,
-  w,
-  k,
-  nonce,
-  onAsk,
-  className,
-}: {
-  backend: Backend
-  dash: Dashboard
-  w: Widget
-  k: string
-  nonce: number
-  onAsk: (p: string) => void
-  className?: string
-}) {
+function WidgetSlot({ backend, dash, w, k, nonce, onAsk, className }: { backend: Backend; dash: Dashboard; w: Widget; k: string; nonce: number; onAsk: (p: string) => void; className?: string }) {
   const [load, reload] = useWidgetData(backend, dash.id, k, nonce)
-  if (w.type === "kpi") return <KpiWidget w={w} load={load} onReload={reload} onAsk={onAsk} />
-  return <ChartWidget w={w} load={load} onReload={reload} onAsk={onAsk} className={className} />
+  const props = { w, load, onReload: reload, onAsk, className }
+  if (w.type === "table") return <TableFrame {...props} />
+  const d = load.state === "ok" ? load.data : null
+  let body: ReactNode = null
+  let aside: ReactNode = null
+  if (d && d.rows.length) {
+    if (w.type === "line") {
+      const m = lineModel(w, d)
+      aside = <Dots items={[...m.series.map((c, i) => ({ label: c.replace(/_/g, " "), color: COLORS[i], dashed: i > 0 })), ...(w.target != null ? [{ label: "Target", color: "var(--muted-foreground)" }] : [])]} />
+      body = <LineBody m={m} />
+    } else if (w.type === "bar") {
+      if (isRank(d)) body = <RankBars w={w} d={d} />
+      else {
+        aside = <Dots items={numericSeries(d).map((c, i) => ({ label: c.replace(/_/g, " "), color: COLORS[i] }))} />
+        body = <ColumnBars w={w} d={d} />
+      }
+    } else if (w.type === "donut") body = <DonutBody w={w} d={d} />
+    else if (w.type === "progress") body = <ProgressBody w={w} d={d} />
+  }
+  return (
+    <WidgetFrame {...props} aside={aside}>
+      {body}
+    </WidgetFrame>
+  )
 }
 
 /* ------------------------------------------------------------------ layout */
 
-const LG = { 2: "lg:col-span-2", 3: "lg:col-span-3", 4: "lg:col-span-4", 6: "lg:col-span-6" } as const
+const LG = { 2: "@4xl/dash:col-span-2", 3: "@4xl/dash:col-span-3", 4: "@4xl/dash:col-span-4", 6: "@4xl/dash:col-span-6" } as const
 
-/** Packs non-KPI widgets into rows of a 6-column grid: wide+narrow, pairs, triples. */
-function pack(ws: { w: Widget; i: number }[]) {
-  const out: { w: Widget; i: number; lg: 2 | 3 | 4 | 6; md: boolean }[] = []
-  let k = 0
-  while (k < ws.length) {
-    const a = ws[k]
-    const wide = a.w.span === 2 || a.w.type === "table"
-    const next = ws[k + 1]
-    const nextNarrow = next && next.w.span !== 2 && next.w.type !== "table"
-    if (wide) {
-      if (a.w.type !== "table" && nextNarrow) {
+/** Packs widgets into rows of a 6-column grid: wide + narrow, pairs, triples. */
+function pack(ws: { w: Widget; k: string }[]) {
+  const wide = (w: Widget) => w.span === 2 || w.type === "table"
+  const out: { w: Widget; k: string; lg: 2 | 3 | 4 | 6; md: boolean }[] = []
+  let i = 0
+  while (i < ws.length) {
+    const a = ws[i]
+    const next = ws[i + 1]
+    if (wide(a.w)) {
+      if (a.w.type !== "table" && next && !wide(next.w)) {
         out.push({ ...a, lg: 4, md: true }, { ...next, lg: 2, md: true })
-        k += 2
+        i += 2
       } else {
         out.push({ ...a, lg: 6, md: true })
-        k += 1
+        i += 1
       }
       continue
     }
-    const run: typeof ws = [a]
-    while (run.length < 3 && ws[k + run.length] && ws[k + run.length].w.span !== 2 && ws[k + run.length].w.type !== "table") run.push(ws[k + run.length])
-    // a lone narrow card followed by a wide chart: put it beside that chart instead
-    if (run.length === 1 && next && (next.w.span === 2 || next.w.type === "table")) {
+    const run = [a]
+    while (run.length < 3 && ws[i + run.length] && !wide(ws[i + run.length].w)) run.push(ws[i + run.length])
+    if (run.length === 1 && next && wide(next.w) && next.w.type !== "table") {
       out.push({ ...a, lg: 2, md: true }, { ...next, lg: 4, md: true })
-      k += 2
+      i += 2
       continue
     }
     const size = run.length === 3 ? 2 : run.length === 2 ? 3 : 6
-    run.forEach((x) => out.push({ ...x, lg: size, md: run.length === 1 }))
-    k += run.length
+    run.forEach((x, j) => out.push({ ...x, lg: size, md: run.length === 1 || (run.length === 3 && j === 2) }))
+    i += run.length
   }
   return out
 }
 
 export function DashboardBody({ backend, dash, nonce, onAsk }: { backend: Backend; dash: Dashboard; nonce: number; onAsk: (p: string) => void }) {
+  const all = dash.spec.sections.flatMap((s, si) => s.widgets.map((w, wi) => ({ w, k: `${si}.${wi}` })))
+  const kpis = all.filter((x) => x.w.type === "kpi")
+  const rest = pack(all.filter((x) => x.w.type !== "kpi"))
   return (
-    <div className="flex flex-col gap-8">
-      {dash.spec.sections.map((s, si) => {
-        const all = s.widgets.map((w, i) => ({ w, i }))
-        const kpis = all.filter((x) => x.w.type === "kpi")
-        const rest = pack(all.filter((x) => x.w.type !== "kpi"))
-        return (
-          <section key={si} className="flex flex-col gap-4" aria-label={s.title}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h2 className="text-base font-semibold tracking-tight">{s.title}</h2>
-              {s.note ? <p className="text-muted-foreground text-sm">{s.note}</p> : null}
-            </div>
-            {kpis.length ? (
-              <div
-                className={cn(
-                  "grid grid-cols-1 gap-4 sm:grid-cols-2",
-                  kpis.length === 3 && "xl:grid-cols-3",
-                  kpis.length >= 4 && "xl:grid-cols-4",
-                  kpis.length >= 5 && "2xl:grid-cols-5",
-                )}
-              >
-                {kpis.map(({ w, i }) => (
-                  <WidgetSlot key={i} backend={backend} dash={dash} w={w} k={`${si}.${i}`} nonce={nonce} onAsk={onAsk} />
-                ))}
-              </div>
-            ) : null}
-            {rest.length ? (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-6">
-                {rest.map(({ w, i, lg, md }) => (
-                  <WidgetSlot
-                    key={i}
-                    backend={backend}
-                    dash={dash}
-                    w={w}
-                    k={`${si}.${i}`}
-                    nonce={nonce}
-                    onAsk={onAsk}
-                    className={cn(md && "md:col-span-2", LG[lg])}
-                  />
-                ))}
-              </div>
-            ) : null}
-          </section>
-        )
-      })}
+    <div className="@container/dash flex flex-col gap-4">
+      {kpis.length ? <StatsStrip backend={backend} dash={dash} items={kpis} nonce={nonce} /> : null}
+      {rest.length ? (
+        <div className="grid grid-cols-1 gap-4 @2xl/dash:grid-cols-2 @4xl/dash:grid-cols-6">
+          {rest.map(({ w, k, lg, md }) => (
+            <WidgetSlot key={k} backend={backend} dash={dash} w={w} k={k} nonce={nonce} onAsk={onAsk} className={cn(md && "@2xl/dash:col-span-2", LG[lg])} />
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }
-

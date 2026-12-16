@@ -179,3 +179,12 @@
   --chart-7: oklch(0.6 0.02 260);
   --chart-8: oklch(0.45 0.01 260);
 }
+
+/* ReUI app-shell feel: the active nav item is a raised white pill on the muted rail. */
+[data-sidebar="menu-button"][data-active="true"],
+[data-sidebar="menu-sub-button"][data-active="true"] {
+  background: var(--background);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}

@@ -13,12 +13,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Frame, FrameDescription, FrameHeader, FramePanel, FrameTitle } from "@/components/reui/frame"
+import { IconTile } from "@/components/reui/icon-tile"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
 import type { Backend, NewConnection } from "@/lib/api"
@@ -130,86 +130,81 @@ export function ConnectionsView({
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Koneksi data</h1>
-        <p className="text-muted-foreground mt-1 max-w-2xl text-sm">
-          Dashy hanya menjalankan query baca (read-only) ke database kamu. Password disimpan terenkripsi di server dan tidak pernah dikirim balik ke browser.
-        </p>
-      </div>
-
-      <section className="flex flex-col gap-3">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-base font-semibold">Koneksi kamu</h2>
-          <span className="text-muted-foreground text-sm">{connections.length} sumber</span>
-        </div>
-        {connections.length ? (
-          <ItemGroup className="gap-2">
-            {connections.map((c) => (
-              <Item key={c.id} variant="outline">
-                <ItemMedia variant="icon">
-                  <DatabaseIcon />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>
-                    {c.name}
-                    <Badge variant="success-light" size="sm">
-                      Tersambung
-                    </Badge>
-                  </ItemTitle>
-                  <ItemDescription className="truncate">
-                    {LABEL[c.kind] ?? c.kind} · {c.summary.user}@{c.summary.host} / {c.summary.database}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
+    <div className="flex flex-col gap-4">
+      <Frame spacing="sm">
+        <FrameHeader className="flex-row items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <FrameTitle className="font-medium">Koneksi kamu</FrameTitle>
+            <FrameDescription className="text-xs">Query baca saja. Password terenkripsi di server dan tidak pernah dikirim ke browser.</FrameDescription>
+          </div>
+          <Badge variant="outline">{connections.length} sumber</Badge>
+        </FrameHeader>
+        <FramePanel className="p-0">
+          {connections.length ? (
+            <ul className="divide-y">
+              {connections.map((c) => (
+                <li key={c.id} className="flex items-center gap-3 px-4 py-3">
+                  <IconTile variant="frame" size="sm">
+                    <DatabaseIcon />
+                  </IconTile>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">{c.name}</div>
+                    <div className="text-muted-foreground truncate text-xs">
+                      {LABEL[c.kind] ?? c.kind} · {c.summary.user}@{c.summary.host} / {c.summary.database}
+                    </div>
+                  </div>
+                  <Badge variant="success-light" size="sm" className="hidden sm:inline-flex">
+                    Tersambung
+                  </Badge>
                   <Button variant="outline" size="sm" onClick={() => setDel(c)}>
-                    <TrashIcon /> Hapus
+                    <TrashIcon /> <span className="hidden sm:inline">Hapus</span>
                   </Button>
-                </ItemActions>
-              </Item>
-            ))}
-          </ItemGroup>
-        ) : (
-          <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">Belum ada koneksi. Pilih jenis database di bawah.</p>
-        )}
-      </section>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground p-8 text-center text-sm">Belum ada koneksi. Pilih jenis database di bawah.</p>
+          )}
+        </FramePanel>
+      </Frame>
 
-      <section className="flex flex-col gap-3">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-base font-semibold">Tambah koneksi</h2>
-          <span className="text-muted-foreground text-sm">Postgres, Supabase dan Neon sudah bisa dipakai</span>
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {CATALOG.map((c) => (
-            <Card key={c.kind} size="sm" className={c.on ? "hover:border-foreground/20 transition-colors" : "opacity-70"}>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  {c.name}
-                  {c.on ? null : (
-                    <Badge variant="outline" size="sm">
-                      Segera
-                    </Badge>
-                  )}
-                </CardTitle>
-                <CardDescription>{c.desc}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button
-                  variant={c.on ? "default" : "outline"}
-                  size="sm"
-                  disabled={!c.on}
-                  onClick={() => {
-                    setErr("")
-                    setForm(empty(c.kind))
-                  }}
-                >
-                  <PlugIcon /> {c.on ? "Hubungkan" : "Belum tersedia"}
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
+      <Frame spacing="sm">
+        <FrameHeader>
+          <FrameTitle className="font-medium">Tambah koneksi</FrameTitle>
+          <FrameDescription className="text-xs">Postgres, Supabase dan Neon sudah bisa dipakai.</FrameDescription>
+        </FrameHeader>
+        <FramePanel className="p-0">
+          <ul className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x xl:grid-cols-3 [&>li]:border-b-0 sm:[&>li]:border-b">
+            {CATALOG.map((c) => (
+              <li key={c.kind} className="flex items-center gap-3 px-4 py-3">
+                <IconTile variant={c.on ? "frame" : "outline"} size="sm" className={c.on ? undefined : "opacity-60"}>
+                  <DatabaseIcon />
+                </IconTile>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium">{c.name}</div>
+                  <div className="text-muted-foreground truncate text-xs">{c.desc}</div>
+                </div>
+                {c.on ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setErr("")
+                      setForm(empty(c.kind))
+                    }}
+                  >
+                    <PlugIcon /> Hubungkan
+                  </Button>
+                ) : (
+                  <Badge variant="outline" size="sm">
+                    Segera
+                  </Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        </FramePanel>
+      </Frame>
 
       <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
         <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
