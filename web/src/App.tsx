@@ -419,7 +419,7 @@ export function App() {
         <SidebarInset className="min-w-0">
           <header className="bg-background/85 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur md:px-4">
             <SidebarTrigger className="text-muted-foreground" />
-            <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
+            <Separator orientation="vertical" className="mx-1 h-4 data-vertical:self-center" />
             <div className="flex min-w-0 flex-1 items-center gap-2">
               {crumbs.length > 1 ? <span className="text-muted-foreground hidden shrink-0 text-sm md:inline">{crumbs[0]} /</span> : null}
               <h1 className="truncate text-sm font-semibold">{crumbs[crumbs.length - 1]}</h1>
