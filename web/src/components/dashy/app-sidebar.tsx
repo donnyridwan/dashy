@@ -104,7 +104,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
   const close = () => isMobile && setOpenMobile(false)
 
   useEffect(() => {
-    if (newAppSignal) setNaming({ kind: "new-app", value: "" })
+    if (newAppSignal) void createApp()
   }, [newAppSignal])
 
   useEffect(() => {
@@ -126,6 +126,22 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
       ds: dashboards.filter((d) => d.app_id === a.id && (!query || d.title.toLowerCase().includes(query) || a.name.toLowerCase().includes(query))),
     }))
     .filter((x) => !query || x.ds.length || x.a.name.toLowerCase().includes(query))
+
+  // a new app is created straight away with a free placeholder name; rename it from its menu
+  async function createApp() {
+    if (busy) return
+    const names = new Set(apps.map((a) => a.name.toLowerCase()))
+    let name = "App baru"
+    for (let i = 2; names.has(name.toLowerCase()); i++) name = `App baru ${i}`
+    setBusy(true)
+    try {
+      await onAction({ kind: "new-app", name })
+    } catch {
+      /* the page already showed the error */
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function submitName() {
     if (!naming) return
@@ -187,7 +203,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel>Apps</SidebarGroupLabel>
-          <SidebarGroupAction type="button" title="App baru" onClick={() => setNaming({ kind: "new-app", value: "" })}>
+          <SidebarGroupAction type="button" title="App baru" onClick={() => void createApp()}>
             <PlusIcon aria-hidden="true" />
             <span className="sr-only">App baru</span>
           </SidebarGroupAction>
@@ -270,7 +286,7 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
               })}
               {!apps.length ? (
                 <SidebarMenuItem>
-                  <SidebarMenuButton onClick={() => setNaming({ kind: "new-app", value: "" })} className="text-muted-foreground">
+                  <SidebarMenuButton onClick={() => void createApp()} className="text-muted-foreground">
                     <PlusIcon /> <span>Buat app pertama</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

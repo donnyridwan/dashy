@@ -341,7 +341,7 @@ export function App() {
         // back to Home with the new app picked, so the first dashboard starts from the composer
         setPreferApp(app.id)
         location.hash = ""
-        say(`App “${app.name}” dibuat. Ceritakan dashboard pertamanya.`)
+        say(`App “${app.name}” dibuat. Ganti namanya kapan saja lewat menu … di sidebar.`)
         return
       }
       if (a.kind === "rename-app") await backend.renameApp(a.id, a.name)
