@@ -4,6 +4,6 @@
     "api/*.ts": { "maxDuration": 60 }
   },
   "redirects": [
-    { "source": "/contoh-panora", "destination": "/contoh-panora/", "permanent": false }
+    { "source": "/contoh-reui", "destination": "/contoh-reui/", "permanent": false }
   ]
 }
