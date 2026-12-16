@@ -26,6 +26,17 @@ Semua query ke database kamu berjalan di transaksi **read-only**, dengan batas w
 
 ## Pengembangan
 
+Tampilan ada di folder `web/` (React, Tailwind CSS v4, komponen shadcn/ui dan [ReUI](https://reui.io)). Hasil build-nya ditulis ke root repo (`index.html`, `assets/`, `favicon.svg`) dan ikut di-commit, jadi Vercel dan GitHub Pages cukup menyajikan file statis tanpa langkah build.
+
+```
+cd web
+npm install
+npm run dev        # http://localhost:5173, /api diteruskan ke Vercel
+npm run build      # tulis ulang index.html dan assets/ di root
+```
+
+API (`api/`) diperiksa dari root:
+
 ```
 npm install
 npm run typecheck

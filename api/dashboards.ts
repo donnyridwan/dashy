@@ -5,7 +5,11 @@ import { route, isUuid, str } from "./_lib/http";
 export default route({
   GET: async (req) => {
     if (isUuid(req.query.id)) {
-      const r = await db().query("select id, title, description, spec, version, updated_at from dashy_dashboards where id = $1", [req.query.id]);
+      const r = await db().query(
+        `select d.id, d.app_id, a.name as app_name, d.title, d.description, d.spec, d.version, d.updated_at
+           from dashy_dashboards d left join dashy_apps a on a.id = d.app_id where d.id = $1`,
+        [req.query.id],
+      );
       if (!r.rowCount) throw new HttpError(404, "Dashboard tidak ditemukan.");
       const chat = await db().query("select id from dashy_chats where dashboard_id = $1 order by updated_at desc limit 1", [req.query.id]);
       return { dashboard: r.rows[0], chat_id: chat.rows[0]?.id ?? null };

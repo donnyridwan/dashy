@@ -1,0 +1,659 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { toast, Toaster } from "sonner"
+import {
+  DatabaseIcon,
+  HistoryIcon,
+  LayoutDashboardIcon,
+  LinkIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  SparklesIcon,
+  TriangleAlertIcon,
+} from "lucide-react"
+
+import { AppSidebar, type Theme, type TreeAction } from "@/components/dashy/app-sidebar"
+import { BuildPanel, type Msg } from "@/components/dashy/build-panel"
+import { ConnectionsView } from "@/components/dashy/connections"
+import { DashboardBody } from "@/components/dashy/widgets"
+import { Badge } from "@/components/reui/badge"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
+import { Button } from "@/components/ui/button"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item"
+import { Separator } from "@/components/ui/separator"
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { detect, type Backend } from "@/lib/api"
+import { relTime } from "@/lib/format"
+import type { App as AppT, Connection, Dashboard, DashboardSummary, Health } from "@/lib/types"
+
+/* ------------------------------------------------------------------ small hooks */
+
+function useHash() {
+  const [h, setH] = useState(() => location.hash.slice(1))
+  useEffect(() => {
+    const on = () => setH(location.hash.slice(1))
+    addEventListener("hashchange", on)
+    return () => removeEventListener("hashchange", on)
+  }, [])
+  return h
+}
+
+function useMedia(q: string) {
+  const [m, setM] = useState(() => matchMedia(q).matches)
+  useEffect(() => {
+    const mq = matchMedia(q)
+    const on = () => setM(mq.matches)
+    mq.addEventListener("change", on)
+    return () => mq.removeEventListener("change", on)
+  }, [q])
+  return m
+}
+
+function useTheme(): [Theme, (t: Theme) => void, "light" | "dark"] {
+  const [theme, setTheme] = useState<Theme>(() => {
+    const p = new URLSearchParams(location.search).get("theme")
+    if (p === "dark" || p === "light") return p
+    try {
+      return (localStorage.getItem("dashy-theme") as Theme) || "light"
+    } catch {
+      return "light"
+    }
+  })
+  const sysDark = useMedia("(prefers-color-scheme: dark)")
+  const resolved = theme === "system" ? (sysDark ? "dark" : "light") : theme
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", resolved === "dark")
+    document.documentElement.style.colorScheme = resolved
+  }, [resolved])
+  const set = (t: Theme) => {
+    setTheme(t)
+    try {
+      localStorage.setItem("dashy-theme", t)
+    } catch {
+      /* private mode */
+    }
+  }
+  return [theme, set, resolved]
+}
+
+const say = (msg: string, tone?: "error") => (tone === "error" ? toast.error(msg) : toast(msg))
+
+/* ------------------------------------------------------------------ app */
+
+type View =
+  | { kind: "boot" }
+  | { kind: "setup" }
+  | { kind: "home" }
+  | { kind: "conn" }
+  | { kind: "new"; appId: string | null }
+  | { kind: "dash"; id: string }
+
+export function App() {
+  const [backend, setBackend] = useState<Backend | null>(null)
+  const [health, setHealth] = useState<Health | null>(null)
+  const [apps, setApps] = useState<AppT[]>([])
+  const [dashboards, setDashboards] = useState<DashboardSummary[]>([])
+  const [conns, setConns] = useState<Connection[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [dash, setDash] = useState<Dashboard | null>(null)
+  const [dashErr, setDashErr] = useState<string | null>(null)
+  const [nonce, setNonce] = useState(0)
+  const [panel, setPanel] = useState(false)
+  const [messages, setMessages] = useState<Msg[]>([])
+  const [prompt, setPrompt] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [undoAsk, setUndoAsk] = useState(false)
+  const chatId = useRef<string | null>(null)
+  const resetToken = useRef(0)
+  const hash = useHash()
+  const wide = useMedia("(min-width: 1280px)")
+  const [theme, setTheme, resolved] = useTheme()
+
+  /* boot */
+  useEffect(() => {
+    detect().then(({ backend, health }) => {
+      setBackend(backend)
+      setHealth(health)
+    })
+  }, [])
+
+  const refresh = useCallback(async () => {
+    if (!backend) return
+    const [l, c] = await Promise.all([backend.list(), backend.connections()])
+    setApps(l.apps)
+    setDashboards(l.dashboards)
+    setConns(c)
+    setLoaded(true)
+  }, [backend])
+
+  useEffect(() => {
+    if (backend && health?.ready) refresh().catch((e) => say((e as Error).message, "error"))
+  }, [backend, health, refresh])
+
+  /* route */
+  const view: View = useMemo(() => {
+    if (!backend || !health) return { kind: "boot" }
+    if (!health.ready) return { kind: "setup" }
+    if (!loaded) return { kind: "boot" }
+    if (hash === "koneksi") return { kind: "conn" }
+    if (hash === "baru" || hash.startsWith("baru/")) return { kind: "new", appId: hash.slice(5) || apps[0]?.id || null }
+    if (hash.startsWith("d/")) return { kind: "dash", id: hash.slice(2) }
+    if (dashboards[0]) return { kind: "dash", id: dashboards[0].id }
+    return { kind: "home" }
+  }, [backend, health, loaded, hash, apps, dashboards])
+
+  const dashId = view.kind === "dash" ? view.id : null
+
+  useEffect(() => {
+    if (view.kind === "conn") setPanel(false)
+  }, [view.kind])
+
+  /* chat */
+  const resetChat = useCallback(
+    async (d: Dashboard | null) => {
+      if (!backend) return
+      const token = ++resetToken.current
+      if (!conns.length) {
+        setMessages([{ kind: "intro", text: "Belum ada sumber data. Tambahkan koneksi di halaman Koneksi data dulu." }])
+        return
+      }
+      setMessages([
+        {
+          kind: "intro",
+          text: d ? (
+            <>
+              Kamu sedang mengubah <b className="text-foreground font-medium">{d.title}</b>. Ceritakan apa yang mau ditambah, diganti, atau dihapus.
+            </>
+          ) : (
+            "Ceritakan dashboard yang kamu mau. Claude akan melihat tabel kamu dulu, menulis query baca, lalu menyusun kartunya."
+          ),
+        },
+        { kind: "loading-suggestions" },
+      ])
+      const used = d ? new Set(d.spec.sections.flatMap((s) => s.widgets.map((w) => w.connection_id))) : null
+      let next: Msg
+      try {
+        const r = await backend.suggest()
+        const cs = r.connections.filter((c) => !used || used.has(c.id) || backend.mode === "demo")
+        const key = d ? "add" : "new"
+        const picks: { label: string; prompt: string; from: string }[] = []
+        for (let k = 0; k < 4; k++) for (const c of cs) if (c[key][k] && picks.length < 4) picks.push({ ...c[key][k], from: c.name })
+        next = picks.length
+          ? { kind: "suggestions", from: [...new Set(picks.map((p) => p.from))].join(", "), items: picks }
+          : { kind: "intro", text: "Belum ada saran untuk database ini. Tulis saja permintaanmu." }
+      } catch {
+        const items = (d ? ["Tambahkan perbandingan dengan bulan lalu", "Tambahkan tabel 10 data teratas"] : ["Lihat tabel apa saja yang ada dan sarankan dashboard"]).map((t) => ({ label: t, prompt: t }))
+        next = { kind: "suggestions", from: "Dashy", items }
+      }
+      if (token !== resetToken.current) return
+      setMessages((m) => m.map((x) => (x.kind === "loading-suggestions" ? next : x)))
+    },
+    [backend, conns.length],
+  )
+
+  /* load the dashboard for the route */
+  useEffect(() => {
+    if (!backend || !dashId) {
+      setDash(null)
+      return
+    }
+    let live = true
+    setDashErr(null)
+    backend
+      .dashboard(dashId)
+      .then((r) => {
+        if (!live) return
+        setDash((prev) => {
+          if (prev?.id !== r.dashboard.id) {
+            chatId.current = r.chat_id
+            void resetChat(r.dashboard)
+          }
+          return r.dashboard
+        })
+      })
+      .catch((e: Error) => live && setDashErr(e.message))
+    return () => {
+      live = false
+    }
+    // resetChat is stable enough; re-running on it would reset the chat on every connection refresh
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend, dashId, nonce])
+
+  /* a new dashboard opens a fresh chat */
+  useEffect(() => {
+    if (view.kind === "new" && backend) {
+      chatId.current = null
+      setPanel(true)
+      void resetChat(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.kind, view.kind === "new" ? view.appId : null, backend])
+
+  const appOfDash = dash ? (apps.find((a) => a.id === (dash.app_id || dashboards.find((d) => d.id === dash.id)?.app_id)) ?? null) : null
+  const usedConns = useMemo(() => {
+    if (!dash) return [] as Connection[]
+    const used = new Set(dash.spec.sections.flatMap((s) => s.widgets.map((w) => w.connection_id)))
+    return conns.filter((c) => used.has(c.id))
+  }, [dash, conns])
+
+  function openBuild(prefill?: string) {
+    if (!messages.length) void resetChat(view.kind === "dash" ? dash : null)
+    setPanel(true)
+    if (prefill) setPrompt(prefill)
+  }
+
+  async function send() {
+    const text = prompt.trim()
+    if (!text || busy || !backend) return
+    setBusy(true)
+    setPrompt("")
+    setMessages((m) => [...m.filter((x) => x.kind !== "suggestions" && x.kind !== "loading-suggestions"), { kind: "user", text }, { kind: "status", text: "Membaca permintaan…", done: false }])
+    let steps = 0
+    let saved: string | null = null
+    const setStatus = (t: string, done = false) =>
+      setMessages((m) => {
+        const i = m.map((x) => x.kind).lastIndexOf("status")
+        if (i < 0) return m
+        const c = m.slice()
+        c[i] = { kind: "status", text: t, done }
+        return c
+      })
+    // keep the live status line last, after any text the agent writes
+    const push = (x: Msg) =>
+      setMessages((m) => {
+        const i = m.map((y) => y.kind).lastIndexOf("status")
+        if (i >= 0 && i === m.length - 1 && !(m[i] as { done: boolean }).done) return [...m.slice(0, i), x, m[i]]
+        return [...m, x]
+      })
+    try {
+      await backend.build(
+        {
+          message: text,
+          chat_id: chatId.current,
+          dashboard_id: view.kind === "dash" ? (dash?.id ?? null) : null,
+          app_id: view.kind === "dash" ? (appOfDash?.id ?? null) : view.kind === "new" ? view.appId : null,
+        },
+        (ev) => {
+          if (ev.type === "chat") chatId.current = ev.chat_id
+          if (ev.type === "tool") setStatus(`${ev.label} · ${++steps} langkah`)
+          if (ev.type === "text") push({ kind: "assistant", text: ev.text })
+          if (ev.type === "error") push({ kind: "error", text: ev.message })
+          if (ev.type === "saved") saved = ev.dashboard_id
+        },
+      )
+      if (steps) setStatus(`Di balik layar · ${steps} langkah selesai`, true)
+      else setMessages((m) => m.filter((x) => !(x.kind === "status" && !x.done)))
+      if (saved) {
+        await refresh()
+        if (location.hash === "#d/" + saved) setNonce((n) => n + 1)
+        else location.hash = "#d/" + saved
+        say("Dashboard tersimpan")
+      }
+    } catch (e) {
+      setMessages((m) => [...m.filter((x) => !(x.kind === "status" && !x.done)), { kind: "error", text: "Gagal: " + (e as Error).message }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onTree(a: TreeAction) {
+    if (!backend) return
+    try {
+      if (a.kind === "new-app") {
+        const app = await backend.createApp(a.name)
+        await refresh()
+        location.hash = "#baru/" + app.id
+        return
+      }
+      if (a.kind === "rename-app") await backend.renameApp(a.id, a.name)
+      if (a.kind === "rename-dash") await backend.renameDashboard(a.id, a.name)
+      if (a.kind === "delete-app" || a.kind === "delete-dash") {
+        const gone = a.kind === "delete-app" ? dashboards.filter((d) => d.app_id === a.id).map((d) => d.id) : [a.id]
+        if (a.kind === "delete-app") await backend.deleteApp(a.id)
+        else await backend.deleteDashboard(a.id)
+        await refresh()
+        say(a.kind === "delete-app" ? "App dihapus" : "Dashboard dihapus")
+        if (dash && gone.includes(dash.id)) {
+          setDash(null)
+          location.hash = ""
+        }
+        return
+      }
+      await refresh()
+      if (a.kind === "rename-dash" && dash?.id === a.id) setNonce((n) => n + 1)
+    } catch (e) {
+      say((e as Error).message, "error")
+      throw e
+    }
+  }
+
+  async function undo() {
+    if (!backend || !dash) return
+    try {
+      await backend.undo(dash.id)
+      await refresh()
+      setNonce((n) => n + 1)
+      say("Versi sebelumnya dikembalikan")
+    } catch (e) {
+      say((e as Error).message, "error")
+    }
+  }
+
+  async function share() {
+    try {
+      await navigator.clipboard.writeText(location.href)
+      say("Link disalin")
+    } catch {
+      say("Salin link dari address bar")
+    }
+  }
+
+  /* ------------------------------------------------------------------ render */
+
+  if (view.kind === "boot")
+    return (
+      <div className="text-muted-foreground flex min-h-svh items-center justify-center gap-2 text-sm">
+        <Spinner /> Memuat Dashy…
+      </div>
+    )
+
+  if (view.kind === "setup" && health) return <SetupView health={health} />
+
+  const crumbs =
+    view.kind === "conn"
+      ? ["Koneksi data"]
+      : view.kind === "new"
+        ? [apps.find((a) => a.id === view.appId)?.name ?? "Dashy", "Dashboard baru"]
+        : view.kind === "dash" && dash
+          ? [appOfDash?.name ?? dash.app_name ?? "Dashy", dash.title]
+          : ["Dashy"]
+
+  const panelTitle = view.kind === "dash" && dash ? dash.title : view.kind === "new" ? "Dashboard baru" : "Dashy"
+  const panelEl = (
+    <BuildPanel
+      title={panelTitle}
+      context={conns.map((c) => c.name)}
+      messages={messages}
+      busy={busy}
+      value={prompt}
+      onValue={setPrompt}
+      onSend={() => void send()}
+      onPick={(p) => setPrompt(p)}
+      onClose={() => setPanel(false)}
+    />
+  )
+
+  return (
+    <TooltipProvider>
+      <SidebarProvider>
+        <AppSidebar
+          mode={backend!.mode}
+          apps={apps}
+          dashboards={dashboards}
+          connections={conns.length}
+          route={hash}
+          currentDash={view.kind === "dash" ? (dash?.id ?? view.id) : null}
+          theme={theme}
+          onTheme={setTheme}
+          onAction={onTree}
+        />
+        <SidebarInset className="min-w-0">
+          <header className="bg-background/85 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 rounded-t-xl border-b px-4 backdrop-blur">
+            <SidebarTrigger className="-ml-1" />
+            <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
+            <Breadcrumb className="min-w-0">
+              <BreadcrumbList className="flex-nowrap">
+                {crumbs.map((c, i) => (
+                  <BreadcrumbItem key={i} className={i < crumbs.length - 1 ? "hidden min-w-0 sm:inline-flex" : "min-w-0"}>
+                    {i < crumbs.length - 1 ? (
+                      <>
+                        <span className="text-muted-foreground truncate">{c}</span>
+                        <BreadcrumbSeparator />
+                      </>
+                    ) : (
+                      <BreadcrumbPage className="truncate">{c}</BreadcrumbPage>
+                    )}
+                  </BreadcrumbItem>
+                ))}
+              </BreadcrumbList>
+            </Breadcrumb>
+            {view.kind === "dash" && usedConns.length ? (
+              <div className="hidden min-w-0 gap-1 2xl:flex">
+                {usedConns.map((c) => (
+                  <Badge key={c.id} variant="outline" className="max-w-48 truncate">
+                    <DatabaseIcon /> {c.name}
+                  </Badge>
+                ))}
+              </div>
+            ) : null}
+            <div className="ml-auto flex items-center gap-2">
+              {backend!.mode === "demo" ? (
+                <Badge variant="warning-light" className="hidden sm:inline-flex">
+                  Mode demo
+                </Badge>
+              ) : null}
+              <Button variant="outline" size="sm" className="hidden sm:inline-flex" onClick={() => void share()}>
+                <LinkIcon /> Bagikan
+              </Button>
+              {view.kind !== "conn" && !(panel && wide) ? (
+                <Button size="sm" onClick={() => openBuild()}>
+                  <SparklesIcon /> Build
+                </Button>
+              ) : null}
+            </div>
+          </header>
+
+          <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+            {view.kind === "conn" ? (
+              <ConnectionsView backend={backend!} connections={conns} onChanged={refresh} toast={say} />
+            ) : view.kind === "dash" ? (
+              dashErr ? (
+                <Empty className="border">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <TriangleAlertIcon />
+                    </EmptyMedia>
+                    <EmptyTitle>Dashboard tidak bisa dimuat</EmptyTitle>
+                    <EmptyDescription>{dashErr}</EmptyDescription>
+                  </EmptyHeader>
+                  <EmptyContent>
+                    <Button variant="outline" onClick={() => setNonce((n) => n + 1)}>
+                      <RefreshCwIcon /> Coba lagi
+                    </Button>
+                  </EmptyContent>
+                </Empty>
+              ) : !dash || dash.id !== view.id ? (
+                <DashSkeleton />
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="min-w-0 max-w-3xl">
+                      <h1 className="text-2xl font-semibold tracking-tight">{dash.title}</h1>
+                      {dash.description ? <p className="text-muted-foreground mt-1 text-sm">{dash.description}</p> : null}
+                      <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                        <span className="inline-flex items-center gap-1">
+                          <LayoutDashboardIcon className="size-3.5" /> {dash.spec.sections.reduce((n, s) => n + s.widgets.length, 0)} widget
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          Versi {dash.version || 1}, diperbarui {relTime(dash.updated_at)}
+                        </span>
+                        {usedConns.length ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <DatabaseIcon className="size-3.5" /> {usedConns.map((c) => c.name).join(", ")}
+                            </span>
+                          </>
+                        ) : null}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {dash.version > 1 ? (
+                        <Button variant="outline" size="sm" onClick={() => setUndoAsk(true)}>
+                          <HistoryIcon /> Versi sebelumnya
+                        </Button>
+                      ) : null}
+                      <Button variant="outline" size="sm" onClick={() => setNonce((n) => n + 1)}>
+                        <RefreshCwIcon /> Muat ulang
+                      </Button>
+                    </div>
+                  </div>
+                  <DashboardBody backend={backend!} dash={dash} nonce={nonce} onAsk={(p) => openBuild(p)} />
+                  <p className="text-muted-foreground pt-2 text-center text-xs">
+                    {backend!.mode === "live" ? "Data diambil langsung dari database kamu dengan query baca saja." : "Mode demo. Semua angka adalah data contoh."}
+                  </p>
+                </>
+              )
+            ) : view.kind === "new" ? (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <SparklesIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>Dashboard baru</EmptyTitle>
+                  <EmptyDescription>
+                    {conns.length
+                      ? "Tulis di panel Build apa yang mau kamu lihat, misalnya “pendapatan per bulan dan pelanggan teratas”. Dashboard muncul di sini setelah Claude menyimpannya."
+                      : "Belum ada sumber data. Tambahkan koneksi dulu di halaman Koneksi data."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  {conns.length ? (
+                    <Button onClick={() => openBuild()}>
+                      <SparklesIcon /> Buka panel Build
+                    </Button>
+                  ) : (
+                    <Button asChild>
+                      <a href="#koneksi">
+                        <DatabaseIcon /> Buka Koneksi data
+                      </a>
+                    </Button>
+                  )}
+                </EmptyContent>
+              </Empty>
+            ) : (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">{conns.length ? <LayoutDashboardIcon /> : <DatabaseIcon />}</EmptyMedia>
+                  <EmptyTitle>{conns.length ? (apps.length ? "Buat dashboard pertama" : "Buat app pertama") : "Sambungkan data dulu"}</EmptyTitle>
+                  <EmptyDescription>
+                    {conns.length
+                      ? "Ceritakan dashboard yang kamu mau. Claude akan melihat tabel kamu, menulis query baca, dan menyusun kartunya."
+                      : "Dashy membaca database kamu (read-only) untuk membuat dashboard. Tambahkan koneksi pertama dari halaman Koneksi data."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button asChild>
+                    <a href={conns.length ? "#baru" : "#koneksi"}>
+                      {conns.length ? <PlusIcon /> : <DatabaseIcon />}
+                      {conns.length ? (apps.length ? "Buat dashboard" : "Buat app") : "Buka Koneksi data"}
+                    </a>
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            )}
+          </main>
+        </SidebarInset>
+
+        {wide ? (
+          panel ? (
+            <aside className="bg-background sticky top-2 m-2 ml-0 h-[calc(100svh-1rem)] w-[380px] shrink-0 overflow-hidden rounded-xl border shadow-sm" aria-label="Build">
+              {panelEl}
+            </aside>
+          ) : null
+        ) : (
+          <Sheet open={panel} onOpenChange={setPanel}>
+            <SheetContent side="right" showCloseButton={false} className="w-full gap-0 p-0 data-[side=right]:w-full sm:data-[side=right]:max-w-md">
+              <SheetTitle className="sr-only">Build dengan Claude</SheetTitle>
+              <SheetDescription className="sr-only">Minta Claude membuat atau mengubah dashboard</SheetDescription>
+              {panelEl}
+            </SheetContent>
+          </Sheet>
+        )}
+
+        <AlertDialog open={undoAsk} onOpenChange={setUndoAsk}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Kembalikan versi sebelumnya?</AlertDialogTitle>
+              <AlertDialogDescription>Dashboard kembali ke susunan sebelum perubahan terakhir. Versi sekarang tetap tersimpan di riwayat, jadi bisa dikembalikan lagi.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Batal</AlertDialogCancel>
+              <AlertDialogAction onClick={() => void undo()}>Kembalikan</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </SidebarProvider>
+      <Toaster theme={resolved} position="bottom-center" />
+    </TooltipProvider>
+  )
+}
+
+function DashSkeleton() {
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-64" />
+        <Skeleton className="h-4 w-96 max-w-full" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-32 rounded-xl" />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Skeleton className="h-80 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-80 rounded-xl" />
+      </div>
+    </div>
+  )
+}
+
+function SetupView({ health }: { health: Health }) {
+  const rows: [string, string][] = [
+    ["DASHY_DATABASE_URL", "Database Postgres milik Dashy untuk menyimpan koneksi dan dashboard."],
+    ["DASHY_SECRET", "Kunci acak untuk mengenkripsi password database."],
+    ["ANTHROPIC_API_KEY", "API key Claude dari console.anthropic.com."],
+  ]
+  return (
+    <div className="mx-auto flex min-h-svh max-w-2xl flex-col justify-center gap-6 p-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Setup Dashy</h1>
+        <p className="text-muted-foreground mt-1 text-sm">
+          Server Dashy sudah jalan, tapi beberapa environment variable belum diisi di Vercel (Project → Settings → Environment Variables). Setelah diisi, redeploy lalu muat ulang halaman ini.
+        </p>
+      </div>
+      <ItemGroup className="gap-2">
+        {rows.map(([k, d]) => (
+          <div key={k} className="rounded-lg border">
+            <ItemContent className="p-3">
+              <ItemTitle className="font-mono text-xs">
+                {k}
+                <Badge variant={health.env[k] ? "success-light" : "warning-light"} size="sm">
+                  {health.env[k] ? "Terisi" : "Belum"}
+                </Badge>
+              </ItemTitle>
+              <ItemDescription>{d}</ItemDescription>
+            </ItemContent>
+          </div>
+        ))}
+      </ItemGroup>
+      {health.storage_error ? <p className="text-destructive text-sm">Penyimpanan belum bisa dipakai: {health.storage_error}</p> : null}
+    </div>
+  )
+}
