@@ -102,7 +102,7 @@ const say = (msg: string, tone?: "error") => (tone === "error" ? toast.error(msg
 type View =
   | { kind: "boot" }
   | { kind: "setup" }
-  | { kind: "home" }
+  | { kind: "home"; appId?: string | null }
   | { kind: "conn" }
   | { kind: "new"; appId: string | null }
   | { kind: "dash"; id: string }
@@ -125,8 +125,14 @@ export function App() {
   const chatId = useRef<string | null>(null)
   const pending = useRef<{ text: string; connIds: string[] } | null>(null)
   const [newAppSignal, setNewAppSignal] = useState(0)
+  const [preferApp, setPreferApp] = useState<string | null>(null)
+  // the "baru/..." route a request was sent for; other visits to that route show Home
+  const [started, setStarted] = useState<string | null>(null)
   const resetToken = useRef(0)
   const hash = useHash()
+  useEffect(() => {
+    if (!hash.startsWith("baru")) setStarted(null)
+  }, [hash])
   const wide = useMedia("(min-width: 1280px)")
   const wideEnough = useMedia("(min-width: 640px)")
   const [theme, setTheme, resolved] = useTheme()
@@ -158,10 +164,14 @@ export function App() {
     if (!health.ready) return { kind: "setup" }
     if (!loaded) return { kind: "boot" }
     if (hash === "koneksi") return { kind: "conn" }
-    if (hash === "baru" || hash.startsWith("baru/")) return { kind: "new", appId: hash.slice(5) || apps[0]?.id || null }
+    if (hash === "baru" || hash.startsWith("baru/")) {
+      const appId = hash.slice(5) || apps[0]?.id || null
+      // the new-dashboard page opens once a request was sent from Home; a bare link lands on Home
+      return started === hash ? { kind: "new", appId } : { kind: "home", appId }
+    }
     if (hash.startsWith("d/")) return { kind: "dash", id: hash.slice(2) }
     return { kind: "home" }
-  }, [backend, health, loaded, hash, apps, dashboards])
+  }, [backend, health, loaded, hash, apps, dashboards, started])
 
   const dashId = view.kind === "dash" ? view.id : null
 
@@ -329,7 +339,10 @@ export function App() {
       if (a.kind === "new-app") {
         const app = await backend.createApp(a.name)
         await refresh()
-        location.hash = "#baru/" + app.id
+        // back to Home with the new app picked, so the first dashboard starts from the composer
+        setPreferApp(app.id)
+        location.hash = ""
+        say(`App “${app.name}” dibuat. Ceritakan dashboard pertamanya.`)
         return
       }
       if (a.kind === "rename-app") await backend.renameApp(a.id, a.name)
@@ -531,10 +544,13 @@ export function App() {
                 apps={apps}
                 dashboards={dashboards}
                 conns={conns}
+                preferAppId={view.kind === "home" && view.appId ? view.appId : preferApp}
                 onNewApp={() => setNewAppSignal((n) => n + 1)}
                 onStart={(text, connIds, appId) => {
                   pending.current = { text, connIds }
-                  location.hash = appId ? "#baru/" + appId : "#baru"
+                  const h = appId ? "baru/" + appId : "baru"
+                  setStarted(h)
+                  location.hash = "#" + h
                 }}
               />
             )}

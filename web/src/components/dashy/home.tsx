@@ -16,9 +16,11 @@ interface Props {
   conns: Connection[]
   onStart: (text: string, connIds: string[], appId: string | null) => void
   onNewApp: () => void
+  /** an app just created elsewhere; pick it and focus the composer */
+  preferAppId?: string | null
 }
 
-export function Home({ backend, apps, dashboards, conns, onStart, onNewApp }: Props) {
+export function Home({ backend, apps, dashboards, conns, onStart, onNewApp, preferAppId }: Props) {
   const [text, setText] = useState("")
   const [picked, setPicked] = useState<string[]>(() => conns.map((c) => c.id))
   const [appId, setAppId] = useState<string | null>(null)
@@ -26,6 +28,11 @@ export function Home({ backend, apps, dashboards, conns, onStart, onNewApp }: Pr
   const box = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => setPicked(conns.map((c) => c.id)), [conns])
+  useEffect(() => {
+    if (!preferAppId) return
+    setAppId(preferAppId)
+    box.current?.focus()
+  }, [preferAppId])
   useEffect(() => {
     if (!conns.length) return
     let live = true
