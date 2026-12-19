@@ -1,8 +1,9 @@
 // Home: one big composer ("what do you want to build?") and the user's apps below it.
 import { useEffect, useRef, useState } from "react"
-import { ArrowUpIcon, CheckIcon, DatabaseIcon, PlusIcon, SparklesIcon, XIcon } from "lucide-react"
+import { ArrowUpIcon, DatabaseIcon, PlusIcon, SparklesIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
 import type { Backend } from "@/lib/api"
 import type { App, Connection, Suggestion } from "@/lib/types"
@@ -20,12 +21,13 @@ interface Props {
 
 export function Home({ backend, apps, conns, onStart, appId }: Props) {
   const [text, setText] = useState("")
-  const [picked, setPicked] = useState<string[]>(() => conns.map((c) => c.id))
+  // empty = Claude may use every connection; a pill is added only when the user picks one
+  const [picked, setPicked] = useState<string[]>([])
   const [sugs, setSugs] = useState<Suggestion[]>([])
   const box = useRef<HTMLTextAreaElement>(null)
   const t = useT()
 
-  useEffect(() => setPicked(conns.map((c) => c.id)), [conns])
+  useEffect(() => setPicked((p) => p.filter((id) => conns.some((c) => c.id === id))), [conns])
   useEffect(() => {
     if (appId) box.current?.focus()
   }, [appId])
@@ -47,11 +49,12 @@ export function Home({ backend, apps, conns, onStart, appId }: Props) {
   }, [backend, conns.length])
 
   const target = appId ? (apps.find((a) => a.id === appId) ?? null) : null
-  const ready = conns.length > 0 && picked.length > 0
+  const ready = conns.length > 0
+  const rest = conns.filter((c) => !picked.includes(c.id))
   const submit = () => {
     const v = text.trim()
     if (!v || !ready) return
-    onStart(v, picked.length === conns.length ? [] : picked, target?.id ?? null)
+    onStart(v, picked, target?.id ?? null)
   }
 
   return (
@@ -102,32 +105,64 @@ export function Home({ backend, apps, conns, onStart, appId }: Props) {
             className="min-h-24 resize-none border-0 bg-transparent p-1 text-base shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
           />
           <div className="flex flex-wrap items-center gap-2 pt-2">
-            {conns.map((c) => {
-              const on = picked.includes(c.id)
+            {picked.map((id) => {
+              const c = conns.find((x) => x.id === id)
+              if (!c) return null
               return (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={on}
-                  title={on ? t(`Jangan pakai ${c.name}`, `Don't use ${c.name}`) : t(`Pakai ${c.name}`, `Use ${c.name}`)}
-                  onClick={() => setPicked((p) => (on ? p.filter((x) => x !== c.id) : [...p, c.id]))}
-                  className={cn(
-                    "inline-flex h-8 max-w-56 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors",
-                    on ? "bg-primary/5 border-primary/30 text-foreground" : "text-muted-foreground hover:text-foreground border-dashed",
-                  )}
-                >
+                <span key={id} className="bg-primary/5 border-primary/30 inline-flex h-8 max-w-56 items-center gap-1.5 rounded-full border pr-1 pl-3 text-sm">
                   <DatabaseIcon className="size-3.5 shrink-0" />
                   <span className="truncate">{c.name}</span>
-                  {on ? <CheckIcon className="size-3.5 shrink-0" /> : null}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setPicked((p) => p.filter((x) => x !== id))}
+                    className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-full p-1"
+                    aria-label={t(`Lepas ${c.name}`, `Remove ${c.name}`)}
+                  >
+                    <XIcon className="size-3" />
+                  </button>
+                </span>
               )
             })}
-            <a
-              href="#koneksi"
-              className="text-muted-foreground hover:text-foreground hover:bg-accent inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed px-3 text-sm transition-colors"
-            >
-              <PlusIcon className="size-3.5" /> {conns.length ? t("Tambah", "Add") : t("Tambah sumber data", "Add a data source")}
-            </a>
+            {conns.length ? (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="text-muted-foreground hover:text-foreground hover:bg-accent inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed px-3 text-sm transition-colors"
+                  >
+                    <PlusIcon className="size-3.5" /> {t("Tambah", "Add")}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-72 p-1">
+                  <div className="text-muted-foreground px-2 py-1.5 text-xs font-medium">
+                    {picked.length ? t("Tambah sumber data", "Add a data source") : t("Pakai sumber data tertentu", "Use a specific data source")}
+                  </div>
+                  {rest.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setPicked((p) => [...p, c.id])}
+                      className="hover:bg-accent flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm"
+                    >
+                      <DatabaseIcon className="text-muted-foreground size-4 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                      <span className="text-muted-foreground text-xs">{c.summary.database}</span>
+                    </button>
+                  ))}
+                  {!rest.length ? <p className="text-muted-foreground px-2 py-1.5 text-sm">{t("Semua sumber sudah dipilih.", "Every source is already picked.")}</p> : null}
+                  <a href="#koneksi" className="text-muted-foreground hover:bg-accent hover:text-foreground mt-1 flex items-center gap-2 rounded-md border-t px-2 py-1.5 text-sm">
+                    <PlusIcon className="size-4" /> {t("Hubungkan database baru", "Connect a new database")}
+                  </a>
+                </PopoverContent>
+              </Popover>
+            ) : (
+              <a
+                href="#koneksi"
+                className="text-muted-foreground hover:text-foreground hover:bg-accent inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed px-3 text-sm transition-colors"
+              >
+                <PlusIcon className="size-3.5" /> {t("Tambah sumber data", "Add a data source")}
+              </a>
+            )}
             <Button type="submit" size="icon" className="ml-auto size-9 rounded-full" disabled={!text.trim() || !ready} aria-label={t("Kirim", "Send")}>
               <ArrowUpIcon />
             </Button>
