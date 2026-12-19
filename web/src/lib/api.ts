@@ -9,6 +9,7 @@ import type {
   WidgetData,
 } from "./types"
 import { demoBackend } from "./demo"
+import { getLang } from "./i18n"
 
 export interface NewConnection {
   kind: string
@@ -68,7 +69,7 @@ export const liveBackend: Backend = {
   renameApp: async (id, name) => void (await call("apps?id=" + id, body("PUT", { name }))),
   deleteApp: async (id) => void (await call("apps?id=" + id, body("DELETE"))),
   connections: async () => (await call<{ connections: Connection[] }>("connections")).connections,
-  addConnection: (c) => call("connections", body("POST", c)),
+  addConnection: (c) => call("connections", body("POST", { ...c, lang: getLang() })),
   deleteConnection: async (id) => void (await call("connections?id=" + id, body("DELETE"))),
   suggest: () => call("suggest"),
   async build(payload, onEvent) {

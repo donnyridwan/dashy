@@ -283,6 +283,14 @@ export function ConnectionsView({
                     <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed">{READONLY_SQL}</pre>
                   </CollapsibleContent>
                 </Collapsible>
+                {/^db\.[a-z0-9]{20}\.supabase\.co$/i.test(form.host.trim()) ? (
+                  <p className="bg-muted/60 text-muted-foreground rounded-lg border px-3 py-2 text-xs">
+                    {t(
+                      "Ini alamat langsung Supabase (hanya IPv6). Dashy akan otomatis memakai Session pooler-nya, jadi kamu bisa langsung simpan.",
+                      "This is Supabase's direct address (IPv6 only). Dashy switches to its Session pooler automatically, so you can save right away.",
+                    )}
+                  </p>
+                ) : null}
                 {err ? <FieldError>{err}</FieldError> : null}
               </FieldGroup>
             ) : null}
