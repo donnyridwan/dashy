@@ -2,6 +2,7 @@
 // with each widget's rows stored next to it instead of fetched by SQL.
 import type { Backend } from "./api"
 import { tr } from "./i18n"
+import { cashDetail, opsDetail, salesDetail } from "./demo-records"
 import type { App, Dashboard, Format, Widget, WidgetData } from "./types"
 
 type DemoWidget = Omit<Widget, "connection_id" | "columns" | "format" | "span" | "target" | "subtitle"> & {
@@ -11,6 +12,8 @@ type DemoWidget = Omit<Widget, "connection_id" | "columns" | "format" | "span" |
   target?: number | null
   columns?: Widget["columns"]
   data: WidgetData
+  /** Records behind a clicked item; stands in for detail_sql. */
+  detail?: (key: string | null) => WidgetData
 }
 type DemoDash = Omit<Dashboard, "spec" | "version" | "updated_at"> & {
   sections: { title: string; note: string; widgets: DemoWidget[] }[]
@@ -41,10 +44,10 @@ const DASH: DemoDash[] = [
         title: "Angka utama",
         note: "Dibanding Oktober 2026.",
         widgets: [
-          { type: "kpi", title: "Pendapatan", format: "currency_idr", data: rows(["nilai", "catatan"], [[1.28e9, "+12,5% dari Oktober"]]) },
-          { type: "kpi", title: "Pesanan", data: rows(["nilai", "catatan"], [[3412, "+8,1% dari Oktober"]]) },
+          { type: "kpi", title: "Pendapatan", format: "currency_idr", data: rows(["nilai", "catatan"], [[1.28e9, "+12,5% dari Oktober"]]), detail: salesDetail.revenue },
+          { type: "kpi", title: "Pesanan", data: rows(["nilai", "catatan"], [[3412, "+8,1% dari Oktober"]]), detail: salesDetail.orders },
           { type: "kpi", title: "Rata-rata nilai pesanan", format: "currency_idr", data: rows(["nilai", "catatan"], [[375000, "+4,0% dari Oktober"]]) },
-          { type: "kpi", title: "Tingkat retur", format: "percent", data: rows(["nilai", "catatan"], [[2.1, "-0,4 pt dari Oktober"]]) },
+          { type: "kpi", title: "Tingkat retur", format: "percent", data: rows(["nilai", "catatan"], [[2.1, "-0,4 pt dari Oktober"]]), detail: salesDetail.returns },
         ],
       },
       {
@@ -58,18 +61,25 @@ const DASH: DemoDash[] = [
             format: "currency_idr",
             span: 2,
             data: rows(["tanggal", "November", "Oktober"], days.map((d, i) => [d, daily[i] * 1e6, Math.round((daily[i] * 0.88 + Math.sin(i) * 2) * 1e6)])),
+            detail: salesDetail.day,
           },
           {
             type: "donut",
             title: "Kanal penjualan",
             subtitle: "Pesanan per kanal, November",
             data: rows(["kanal", "pesanan"], [["Website", 1433], ["Shopee", 921], ["Tokopedia", 648], ["Instagram", 273], ["Lainnya", 137]]),
+            detail: salesDetail.channel,
           },
           {
-            type: "bar",
-            title: "Pesanan per bulan",
-            subtitle: "Januari–Desember 2026, Desember masih berjalan",
-            data: rows(["bulan", "pesanan"], months.map((m, i) => [m, [2210, 2340, 2580, 2490, 2720, 2650, 2890, 3010, 2840, 2960, 3412, 1590][i]])),
+            type: "combo",
+            title: "Pesanan & nilai rata-rata",
+            subtitle: "Pesanan (batang) dan rata-rata nilai pesanan (garis), Januari–Desember 2026",
+            columns: [{ name: "pesanan", format: "number" }, { name: "rata_rata_nilai", format: "currency_idr" }],
+            data: rows(
+              ["bulan", "pesanan", "rata_rata_nilai"],
+              months.map((m, i) => [m, [2210, 2340, 2580, 2490, 2720, 2650, 2890, 3010, 2840, 2960, 3412, 1590][i], [338, 341, 344, 352, 349, 355, 358, 362, 360, 361, 375, 371][i] * 1000]),
+            ),
+            detail: salesDetail.month,
           },
           {
             type: "bar",
@@ -77,6 +87,7 @@ const DASH: DemoDash[] = [
             subtitle: "Pendapatan per kategori, November",
             format: "currency_idr",
             data: rows(["kategori", "pendapatan"], [["Kopi biji", 418e6], ["Alat seduh", 276e6], ["Teh", 189e6], ["Roti & kue", 154e6], ["Merchandise", 97e6]]),
+            detail: salesDetail.category,
           },
         ],
       },
@@ -109,6 +120,7 @@ const DASH: DemoDash[] = [
             subtitle: "Diurutkan dari yang terbaru",
             format: "currency_idr",
             columns: [{ name: "total", format: "currency_idr" }],
+            detail: salesDetail.orderItems,
             data: rows(
               ["no_pesanan", "pelanggan", "kanal", "status", "total"],
               [
@@ -139,7 +151,7 @@ const DASH: DemoDash[] = [
         title: "Ringkasan",
         note: "Per 30 November 2026.",
         widgets: [
-          { type: "kpi", title: "Saldo kas", format: "currency_idr", data: rows(["nilai", "catatan"], [[482e6, "per 30 November"]]) },
+          { type: "kpi", title: "Saldo kas", format: "currency_idr", data: rows(["nilai", "catatan"], [[482e6, "per 30 November"]]), detail: cashDetail.balance },
           { type: "kpi", title: "Pemasukan November", format: "currency_idr", data: rows(["nilai", "catatan"], [[210e6, "+8% dari Oktober"]]) },
           { type: "kpi", title: "Pengeluaran November", format: "currency_idr", data: rows(["nilai", "catatan"], [[168e6, "+3% dari Oktober"]]) },
           { type: "kpi", title: "Runway", data: rows(["nilai", "catatan"], [[14, "bulan, pada laju sekarang"]]) },
@@ -155,9 +167,11 @@ const DASH: DemoDash[] = [
             subtitle: "Juli–November 2026",
             format: "currency_idr",
             data: rows(["bulan", "pemasukan", "pengeluaran"], [["2026-07", 168e6, 150e6], ["2026-08", 175e6, 158e6], ["2026-09", 181e6, 155e6], ["2026-10", 194e6, 163e6], ["2026-11", 210e6, 168e6]]),
+            detail: cashDetail.month,
           },
           {
-            type: "donut",
+            type: "pie",
+            detail: cashDetail.category,
             title: "Pengeluaran per kategori",
             subtitle: "November, dari Rp168 jt",
             format: "currency_idr",
@@ -189,6 +203,125 @@ const DASH: DemoDash[] = [
           },
         ],
       },
+      {
+        title: "Saldo & arus bersih",
+        note: "Januari–November 2026.",
+        widgets: [
+          {
+            type: "area",
+            title: "Saldo kas",
+            subtitle: "Saldo akhir bulan, Januari–November 2026",
+            format: "currency_idr",
+            span: 2,
+            data: rows(["bulan", "saldo"], months.slice(0, 11).map((m, i) => [m, [356, 372, 365, 381, 402, 395, 413, 430, 456, 440, 482][i] * 1e6])),
+            detail: cashDetail.month,
+          },
+          {
+            type: "diverging",
+            title: "Arus kas bersih",
+            subtitle: "Pemasukan dikurangi pengeluaran per bulan",
+            format: "currency_idr",
+            data: rows(["bulan", "arus_bersih"], months.slice(0, 11).map((m, i) => [m, [12, 16, -7, 16, 21, -7, 18, 17, 26, -16, 42][i] * 1e6])),
+            detail: cashDetail.month,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "gudang",
+    app_id: "ops",
+    title: "Operasional gudang",
+    description: "Pengemasan, pengiriman dan retur gudang Bandung, Juli–November 2026.",
+    sections: [
+      {
+        title: "Minggu ini",
+        note: "Minggu 23–29 November 2026.",
+        widgets: [
+          { type: "kpi", title: "Pesanan dikemas", data: rows(["nilai", "catatan"], [[812, "+6,2% dari minggu lalu"]]), detail: salesDetail.orders },
+          { type: "kpi", title: "Kirim tepat waktu", format: "percent", data: rows(["nilai", "catatan"], [[93.4, "+1,8 pt dari minggu lalu"]]) },
+          { type: "kpi", title: "Rata-rata waktu kemas", data: rows(["nilai", "catatan"], [[3.6, "-0,4 jam dari minggu lalu"]]) },
+          { type: "kpi", title: "Retur", data: rows(["nilai", "catatan"], [[17, "+3 dari minggu lalu"]]), detail: salesDetail.returns },
+        ],
+      },
+      {
+        title: "Tren mingguan",
+        note: "9 minggu terakhir.",
+        widgets: [
+          {
+            type: "spark",
+            title: "Ringkasan mingguan",
+            subtitle: "Per minggu, Oktober–November 2026",
+            span: 2,
+            columns: [{ name: "tepat_waktu", format: "percent" }],
+            data: rows(
+              ["minggu", "pesanan_dikemas", "tepat_waktu", "jam_kemas", "retur"],
+              ["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"].map((d, i) => [
+                d,
+                [688, 702, 731, 715, 744, 760, 781, 765, 812][i],
+                [89.2, 90.1, 88.7, 91.4, 92.0, 90.8, 92.6, 91.6, 93.4][i],
+                [4.6, 4.4, 4.5, 4.2, 4.1, 4.3, 3.9, 4.0, 3.6][i],
+                [12, 15, 11, 14, 10, 13, 16, 14, 17][i],
+              ]),
+            ),
+          },
+          {
+            type: "tracker",
+            title: "Pengiriman harian",
+            subtitle: "Status pengiriman per hari, November 2026",
+            data: rows(
+              ["tanggal", "status", "catatan"],
+              days.map((d, i) => [d, [3, 9, 17, 22].includes(i) ? "Terlambat" : [12, 26].includes(i) ? "Gangguan" : "Tepat waktu", [12, 26].includes(i) ? "Sistem kurir down 3 jam" : [3, 9, 17, 22].includes(i) ? "Lebih dari 10% paket terlambat" : null]),
+            ),
+            detail: opsDetail.lateOnDay,
+          },
+          {
+            type: "pie",
+            title: "Alasan retur",
+            subtitle: "Retur November, 58 paket",
+            data: rows(["alasan", "retur"], [["Barang rusak", 23], ["Salah kirim", 15], ["Tidak sesuai foto", 12], ["Lainnya", 8]]),
+            detail: opsDetail.returnReason,
+          },
+        ],
+      },
+      {
+        title: "Kurir & kapasitas",
+        note: "Juli–November 2026.",
+        widgets: [
+          {
+            type: "stacked_bar",
+            title: "Paket per kurir",
+            subtitle: "Jumlah paket per bulan",
+            data: rows(
+              ["bulan", "JNE", "J&T", "SiCepat", "GoSend"],
+              [["2026-07", 1120, 860, 610, 300], ["2026-08", 1180, 905, 640, 285], ["2026-09", 1090, 880, 700, 270], ["2026-10", 1150, 930, 760, 320], ["2026-11", 1290, 1010, 820, 292]],
+            ),
+            detail: salesDetail.month,
+          },
+          {
+            type: "combo",
+            title: "Pesanan & waktu kemas",
+            subtitle: "Pesanan per bulan (batang) dan rata-rata jam kemas (garis)",
+            data: rows(["bulan", "pesanan", "jam_kemas"], [["2026-07", 2890, 4.8], ["2026-08", 3010, 4.6], ["2026-09", 2840, 4.4], ["2026-10", 2960, 4.1], ["2026-11", 3412, 3.8]]),
+          },
+          {
+            type: "table",
+            title: "Pengiriman bermasalah",
+            subtitle: "Belum sampai lebih dari 3 hari",
+            data: rows(
+              ["no_pesanan", "pelanggan", "kurir", "status", "hari_tertunda"],
+              [
+                ["TK-6402", "Nadia Rahma", "JNE", "Gagal antar", 6],
+                ["TK-6377", "Eko Prasetyo", "SiCepat", "Tertahan di hub", 5],
+                ["TK-6351", "Wulan Sari", "J&T", "Gagal antar", 4],
+                ["TK-6340", "Gilang Mahendra", "JNE", "Menunggu kurir", 4],
+                ["TK-6318", "Tari Susanti", "GoSend", "Dijadwalkan ulang", 3],
+              ],
+            ),
+            detail: opsDetail.tracking,
+          },
+        ],
+      },
     ],
   },
 ]
@@ -213,6 +346,7 @@ const toDashboard = (d: DemoDash): Dashboard => ({
         subtitle: w.subtitle ?? "",
         connection_id: "demo",
         format: w.format ?? "number",
+        detail_sql: w.detail ? "-- rincian contoh (mode demo)" : "",
         span: w.span ?? (w.type === "table" ? 2 : 1),
         target: w.target ?? null,
         columns: w.columns ?? [],
@@ -239,6 +373,11 @@ export const demoBackend: Backend = {
     const [si, wi] = key.split(".").map(Number)
     const w = DASH.find((x) => x.id === id)?.sections[si]?.widgets[wi]
     return w ? wait(w.data) : Promise.reject(new Error("Widget tidak ditemukan."))
+  },
+  detail: (id, key, value) => {
+    const [si, wi] = key.split(".").map(Number)
+    const w = DASH.find((x) => x.id === id)?.sections[si]?.widgets[wi]
+    return w?.detail ? wait(w.detail(value)) : Promise.reject(new Error("Widget ini belum punya rincian."))
   },
   undo: readOnly,
   renameDashboard: readOnly,

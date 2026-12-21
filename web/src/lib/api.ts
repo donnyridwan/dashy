@@ -28,6 +28,8 @@ export interface Backend {
   list(): Promise<{ apps: App[]; dashboards: DashboardSummary[] }>
   dashboard(id: string): Promise<{ dashboard: Dashboard; chat_id: string | null }>
   widget(dashboardId: string, key: string): Promise<WidgetData>
+  /** Records behind one clicked item (its label as `key`), from the widget's detail_sql. */
+  detail(dashboardId: string, widgetKey: string, key: string | null): Promise<WidgetData>
   undo(id: string): Promise<void>
   renameDashboard(id: string, title: string): Promise<void>
   deleteDashboard(id: string): Promise<void>
@@ -63,6 +65,7 @@ export const liveBackend: Backend = {
   list: () => call("dashboards"),
   dashboard: (id) => call("dashboards?id=" + encodeURIComponent(id)),
   widget: (d, w) => call(`widget?d=${d}&w=${w}`),
+  detail: (d, w, key) => call(`widget?d=${d}&w=${w}&detail=1` + (key == null ? "" : "&key=" + encodeURIComponent(key))),
   undo: async (id) => void (await call("dashboards?id=" + id, body("POST", { action: "undo" }))),
   renameDashboard: async (id, title) => void (await call("dashboards?id=" + id, body("PATCH", { title }))),
   deleteDashboard: async (id) => void (await call("dashboards?id=" + id, body("DELETE"))),

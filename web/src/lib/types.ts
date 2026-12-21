@@ -1,5 +1,5 @@
 export type Format = "number" | "currency_idr" | "percent"
-export type WidgetType = "kpi" | "line" | "bar" | "donut" | "progress" | "table"
+export type WidgetType = "kpi" | "line" | "area" | "bar" | "stacked_bar" | "combo" | "diverging" | "donut" | "pie" | "progress" | "spark" | "tracker" | "table"
 
 export interface Widget {
   type: WidgetType
@@ -7,6 +7,8 @@ export interface Widget {
   subtitle: string
   connection_id: string
   sql?: string
+  /** Drill-down query behind the detail popup; empty when the widget has none. */
+  detail_sql?: string
   format: Format
   span: 1 | 2
   target: number | null
@@ -54,6 +56,7 @@ export interface Connection {
 export interface WidgetData {
   columns: string[]
   rows: Record<string, unknown>[]
+  truncated?: boolean
 }
 
 export interface Suggestion {

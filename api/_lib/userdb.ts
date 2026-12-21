@@ -60,10 +60,10 @@ export function checkSql(sql: string): string {
   return cleaned;
 }
 
-export async function runQuery(cfg: ConnConfig, sql: string, limit: number): Promise<QueryResult> {
+export async function runQuery(cfg: ConnConfig, sql: string, limit: number, params: unknown[] = []): Promise<QueryResult> {
   const safe = checkSql(sql);
   return withClient(cfg, async (c) => {
-    const r = await c.query(`select * from (${safe}) as dashy_q limit ${limit + 1}`);
+    const r = await c.query(`select * from (${safe}) as dashy_q limit ${limit + 1}`, params);
     return {
       columns: r.fields.map((f) => f.name),
       rows: r.rows.slice(0, limit),

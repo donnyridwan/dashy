@@ -490,6 +490,8 @@ interface LineChartProps extends React.HTMLAttributes<HTMLDivElement> {
   maxValue?: number
   allowDecimals?: boolean
   onValueChange?: (value: LineChartEventProps) => void
+  /** Click anywhere on the plot: index of the nearest x value. */
+  onIndexClick?: (index: number) => void
   enableLegendSlider?: boolean
   tickGap?: number
   connectNulls?: boolean
@@ -523,6 +525,7 @@ const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(
       connectNulls = false,
       className,
       onValueChange,
+      onIndexClick,
       enableLegendSlider = false,
       tickGap = 5,
       xAxisLabel,
@@ -608,7 +611,12 @@ const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(
           <RechartsLineChart
             data={data}
             onClick={
-              hasOnValueChange && (activeLegend || activeDot)
+              onIndexClick
+                ? (st: { activeTooltipIndex?: unknown }) => {
+                    const i = Number(st?.activeTooltipIndex)
+                    if (Number.isInteger(i) && i >= 0) onIndexClick(i)
+                  }
+                : hasOnValueChange && (activeLegend || activeDot)
                 ? () => {
                     setActiveDot(undefined)
                     setActiveLegend(undefined)

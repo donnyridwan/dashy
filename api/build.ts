@@ -5,7 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { db, init, HttpError } from "./_lib/store";
 import { sendError, isUuid } from "./_lib/http";
 import { loadConfig, listTables, describeTable, runQuery } from "./_lib/userdb";
-import { validateSpec, LIMITS, WIDGET_TYPES, FORMATS, type Widget } from "./_lib/spec";
+import { validateSpec, detailQuery, LIMITS, WIDGET_TYPES, FORMATS, type Widget } from "./_lib/spec";
 import { lintSpec } from "./_lib/lint";
 import type { QueryResult } from "./_lib/userdb";
 
@@ -30,15 +30,30 @@ How you work:
 - If the request is unclear or the data cannot answer it, say so plainly and suggest what the data can show instead.
 - Reply in the user's language (usually Indonesian), short and concrete. After building: what you built, from which tables, and any caveat about the data. Do not paste SQL unless asked.
 
-Widget types and the shape their SQL must return:
+Widget types and the shape their SQL must return. Pick the type that fits the question, and vary them: a dashboard where every chart is a line or a bar is harder to read.
 - kpi: one row. First column is the number. An optional second column is a short note shown under it (for example "+4% dari bulan lalu").
-- line, bar: first column is the label on the x-axis (month, date, category), already sorted; each following numeric column is one series (at most 3), named as it should appear in the legend.
-- donut: two columns, label and value; at most 8 rows.
+- line: a trend over time. First column is the x-axis label (date or month), sorted; each following numeric column is one series (at most 3), named as it should appear in the legend.
+- area: same shape as line; use it for volumes and totals over time (revenue, visitors) where the filled area helps. At most 3 series.
+- bar: first column is the label (month or category), sorted; following numeric columns are series (at most 3). One series with up to 12 categories renders as a ranked list.
+- stacked_bar: same shape as bar with 2-6 series that add up to a meaningful total (revenue per channel per month).
+- combo: label, then exactly two numeric columns: the first is drawn as bars on the left axis, the second as a line on the right axis. Use it for a volume and a rate or average that move together (orders and average order value).
+- diverging: label and one numeric column that can be positive or negative (net cash flow, profit/loss, change vs last period). Positive bars are green, negative red.
+- donut: two columns, label and value; at most 8 rows. Shows shares as one long bar with a legend grid.
+- pie: same shape as donut, drawn as a ring with the total in the middle and a legend beside it. Use it for 2-6 shares; use donut for more.
 - progress: label, value, and optionally target. Without target, value is read as a percentage 0-100.
+- spark: first column is the period (sorted); each following numeric column (2-6) becomes a small card with its latest value, the change from the previous period and a sparkline. Good for a compact set of related trends.
+- tracker: one row per day or item (sorted, at most 90): label, status, and an optional note. Status is a short word such as "ok", "selesai", "terlambat", "gagal", "menunggu"; it is colored green/amber/red. Use it for daily status, uptime or deadlines met.
 - table: any columns, at most 200 rows, already sorted; column names are shown as headers. Set columns to give each numeric column its own format (a rupiah total is currency_idr, a rank or a count is number); format then only applies to columns you leave out. Keep tables compact: no rows that are mostly zero or that repeat the same label row after row. For a few categories over time use a line or bar chart, or a pivot table with one row per period and one column per category; leave out periods without data instead of padding them with zeros.
-format: currency_idr for rupiah amounts, percent for values already in 0-100, number otherwise.
+format: currency_idr for rupiah amounts, percent for values already in 0-100, number otherwise. For combo and spark, set columns so each numeric column gets its own format.
 span: 2 makes a chart take the full row; use it for the main trend chart.
 target: optional reference line for line charts (for example a KPI target), otherwise null.
+
+Details on click: viewers can click a point, bar, slice, row or KPI to open a detail popup. It always shows the clicked row's numbers; detail_sql adds the records behind it. Give detail_sql to most widgets whose number stands for many records (KPIs, charts by category or by period, tables of customers or products); leave it "" when there is nothing underneath (a target list, a single computed rate).
+- detail_sql is one SELECT listing the underlying records for the clicked item, most relevant first, readable column names, at most 200 rows, no ids the user cannot use.
+- Write {{key}} where the clicked label goes. It is passed as a text parameter holding exactly the value of the first column of the widget's own query for that row, so cast or format it: kanal = {{key}}; created_at::date = {{key}}::date; to_char(created_at, 'YYYY-MM') = {{key}}. A date or timestamp label arrives as ISO text such as 2026-11-01T00:00:00.000Z, so compare it with a cast ({{key}}::date or {{key}}::timestamp), never as plain text. Never put quotes around {{key}}.
+- For a kpi, detail_sql has no {{key}}: it lists the records behind the number (for example the orders that make up this month's revenue).
+- For a table, {{key}} is the first column of the clicked row (for example the customer name or order number), and detail_sql lists that entity's records (the customer's orders).
+- Test each detail_sql with run_query first, with {{key}} replaced by a real label in quotes; save_dashboard then runs it once with the first row's label.
 Put KPI widgets first in a section; they render as one strip. Give each section a short title and an optional note.
 
 Design brief, so the first version is the one the user keeps:
@@ -116,12 +131,16 @@ const tools: Anthropic.Beta.BetaTool[] = [
                     subtitle: { type: "string" },
                     connection_id: { type: "string" },
                     sql: { type: "string" },
+                    detail_sql: {
+                      type: "string",
+                      description: "Drill-down query for the detail popup, with {{key}} where the clicked label goes (no key for kpi). Empty string for none.",
+                    },
                     format: { type: "string", enum: [...FORMATS] },
                     span: { type: "integer", enum: [1, 2] },
                     target: { type: ["number", "null"] },
                     columns: {
                       type: "array",
-                      description: "Table widgets: format per numeric column. Empty for other widget types.",
+                      description: "Format per numeric column for table, combo and spark widgets (for example orders as number and average order value as currency_idr). Empty for other widget types.",
                       items: {
                         type: "object",
                         properties: { name: { type: "string" }, format: { type: "string", enum: [...FORMATS] } },
@@ -130,7 +149,7 @@ const tools: Anthropic.Beta.BetaTool[] = [
                       },
                     },
                   },
-                  required: ["type", "title", "subtitle", "connection_id", "sql", "format", "span", "target", "columns"],
+                  required: ["type", "title", "subtitle", "connection_id", "sql", "detail_sql", "format", "span", "target", "columns"],
                   additionalProperties: false,
                 },
               },
@@ -236,7 +255,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           for (const [si, s] of spec.sections.entries())
             for (const [wi, w] of s.widgets.entries()) {
               try {
-                results.set(w, await runQuery(await loadConfig(w.connection_id), w.sql, LIMITS[w.type] * 2));
+                const r = await runQuery(await loadConfig(w.connection_id), w.sql, LIMITS[w.type] * 2);
+                results.set(w, r);
+                if (w.detail_sql) {
+                  try {
+                    const first = r.rows[0]?.[r.columns[0]];
+                    const sample = first == null ? null : first instanceof Date ? first.toISOString() : String(first);
+                    const q = detailQuery(w, w.type === "kpi" ? null : sample);
+                    await runQuery(await loadConfig(w.connection_id), q.sql, 5, q.params);
+                  } catch (e) {
+                    problems.push(`sections[${si}].widgets[${wi}] "${w.title}" detail_sql: ${e instanceof Error ? e.message : e}`);
+                  }
+                }
               } catch (e) {
                 problems.push(`sections[${si}].widgets[${wi}] "${w.title}": ${e instanceof Error ? e.message : e}`);
               }

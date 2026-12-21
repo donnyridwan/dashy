@@ -1,12 +1,13 @@
 // Dashboard renderer in the ReUI block idiom: one stats strip for every KPI, and each
 // other widget as a Frame (title row on the frame, content on a raised panel). Charts are
 // Tremor components (MIT, see components/tremor/LICENSE.md).
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 import { type ColumnDef, type PaginationState, type SortingState, useTable } from "@tanstack/react-table"
 import {
   CodeIcon,
   InfoIcon,
+  Maximize2Icon,
   MoreHorizontalIcon,
   RefreshCwIcon,
   SearchIcon,
@@ -24,7 +25,6 @@ import { DataGridScrollArea } from "@/components/reui/data-grid/data-grid-scroll
 import { DataGridTable } from "@/components/reui/data-grid/data-grid-table"
 import { Frame, FrameFooter, FrameHeader, FramePanel, FrameTitle } from "@/components/reui/frame"
 import { Button } from "@/components/ui/button"
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
   DropdownMenu,
@@ -42,13 +42,20 @@ import { columnFormat, fmtFull, fmtLabel, fmtv, isNum, num } from "@/lib/format"
 import type { Dashboard, Format, Widget, WidgetData } from "@/lib/types"
 import { tr, useLang } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { DetailDialog, LOWER_IS_BETTER, toneOf, type Selection } from "@/components/dashy/detail-dialog"
+import { AreaChart } from "@/components/tremor/AreaChart"
 import { BarChart } from "@/components/tremor/BarChart"
+import { BarList } from "@/components/tremor/BarList"
+import { ComboChart } from "@/components/tremor/ComboChart"
+import { ConditionalBarChart } from "@/components/tremor/ConditionalBarChart"
+import { DonutChart } from "@/components/tremor/DonutChart"
+import { ProgressBar } from "@/components/tremor/ProgressBar"
+import { SparkAreaChart } from "@/components/tremor/SparkChart"
+import { Tracker } from "@/components/tremor/Tracker"
 import { CategoryBar } from "@/components/tremor/CategoryBar"
 import { type AvailableChartColorsKeys, getColorClassName } from "@/components/tremor/chartUtils"
 import { LineChart } from "@/components/tremor/LineChart"
 import { ProgressCircle } from "@/components/tremor/ProgressCircle"
-
-const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)", "var(--chart-7)", "var(--chart-8)"]
 
 /* ------------------------------------------------------------------ data */
 
@@ -75,7 +82,7 @@ const numericSeries = (d: WidgetData, max = 3) => d.columns.slice(1).filter((c) 
 
 /* ------------------------------------------------------------------ widget menu */
 
-function WidgetMenu({ w, onReload, onAsk }: { w: Widget; onReload: () => void; onAsk: (p: string) => void }) {
+function WidgetMenu({ w, onReload, onAsk, onDetail }: { w: Widget; onReload: () => void; onAsk: (p: string) => void; onDetail?: () => void }) {
   const [sql, setSql] = useState(false)
   return (
     <>
@@ -87,6 +94,11 @@ function WidgetMenu({ w, onReload, onAsk }: { w: Widget; onReload: () => void; o
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuGroup>
+            {onDetail ? (
+              <DropdownMenuItem onSelect={onDetail}>
+                <Maximize2Icon /> {tr("Lihat detail", "View details")}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onSelect={() => onAsk(tr(`Ubah widget "${w.title}": `, `Change the widget "${w.title}": `))}>
               <SparklesIcon /> {tr("Ubah dengan Dashy", "Change with Dashy")}
             </DropdownMenuItem>
@@ -134,20 +146,6 @@ function Info({ text }: { text: string }) {
   )
 }
 
-function Dots({ items }: { items: { label: string; color: string; dashed?: boolean }[] }) {
-  if (items.length < 2) return null
-  return (
-    <div className="text-muted-foreground hidden items-center gap-3 text-xs @lg/w:flex">
-      {items.map((i) => (
-        <span key={i.label} className="inline-flex max-w-32 items-center gap-1.5">
-          <span className={cn("size-2 shrink-0 rounded-full", i.dashed && "opacity-60")} style={{ background: i.color }} />
-          <span className="truncate">{i.label}</span>
-        </span>
-      ))}
-    </div>
-  )
-}
-
 /* ------------------------------------------------------------------ frame shell */
 
 function WidgetFrame({
@@ -155,6 +153,7 @@ function WidgetFrame({
   load,
   onReload,
   onAsk,
+  onDetail,
   aside,
   footer,
   className,
@@ -165,6 +164,7 @@ function WidgetFrame({
   load: Load
   onReload: () => void
   onAsk: (p: string) => void
+  onDetail?: () => void
   aside?: ReactNode
   footer?: ReactNode
   className?: string
@@ -184,7 +184,7 @@ function WidgetFrame({
           <Info text={w.subtitle} />
         </div>
         {ok ? aside : null}
-        <WidgetMenu w={w} onReload={onReload} onAsk={onAsk} />
+        <WidgetMenu w={w} onReload={onReload} onAsk={onAsk} onDetail={ok ? onDetail : undefined} />
       </FrameHeader>
       <FramePanel className={cn("flex flex-col", flushPanel && ok && "p-0")}>{body}</FramePanel>
       {footer && ok ? <FrameFooter>{footer}</FrameFooter> : null}
@@ -203,10 +203,11 @@ function Empty({ children, tone }: { children: ReactNode; tone?: "error" }) {
 /* ------------------------------------------------------------------ stats strip (all KPIs) */
 
 const DELTA = /^([+\-−])\s?([\d.,]+\s?(?:%|pt|poin))\s*(.*)$/i
-const LOWER_IS_BETTER = /retur|biaya|beban|churn|terlambat|keluhan|gagal|pengeluaran|melewati|lewat|hutang|utang|piutang|komplain/i
 
-function StatCell({ backend, dash, w, k, nonce }: { backend: Backend; dash: Dashboard; w: Widget; k: string; nonce: number }) {
+function StatCell({ backend, dash, w, k, nonce, onAsk }: { backend: Backend; dash: Dashboard; w: Widget; k: string; nonce: number; onAsk: (p: string) => void }) {
   const [load] = useWidgetData(backend, dash.id, k, nonce)
+  const [open, setOpen] = useState(false)
+  const ok = load.state === "ok" && load.data.rows.length > 0
   let value: ReactNode = <Skeleton className="h-7 w-24" />
   let delta: ReactNode = null
   let note: ReactNode = null
@@ -234,7 +235,15 @@ function StatCell({ backend, dash, w, k, nonce }: { backend: Backend; dash: Dash
     } else note = extra
   }
   return (
-    <div className="bg-card flex min-w-0 flex-col gap-1.5 p-4">
+    <>
+    <div
+      role={ok ? "button" : undefined}
+      tabIndex={ok ? 0 : undefined}
+      onClick={ok ? () => setOpen(true) : undefined}
+      onKeyDown={ok ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setOpen(true)) : undefined}
+      aria-label={ok ? tr(`Detail ${w.title}`, `${w.title} details`) : undefined}
+      className={cn("bg-card flex min-w-0 flex-col gap-1.5 p-4 outline-none", ok && "hover:bg-muted/40 focus-visible:bg-muted/40 cursor-pointer transition-colors")}
+    >
       <div className="flex items-center gap-1.5">
         <span className="text-muted-foreground truncate text-xs font-medium">{w.title}</span>
         <Info text={w.subtitle} />
@@ -245,10 +254,12 @@ function StatCell({ backend, dash, w, k, nonce }: { backend: Backend; dash: Dash
       </div>
       {note ? <span className="text-muted-foreground line-clamp-1 text-xs">{note}</span> : null}
     </div>
+    {ok ? <DetailDialog backend={backend} dashId={dash.id} wkey={k} w={w} data={load.data} sel={open ? { row: 0 } : null} onClose={() => setOpen(false)} onAsk={onAsk} /> : null}
+    </>
   )
 }
 
-function StatsStrip({ backend, dash, items, nonce }: { backend: Backend; dash: Dashboard; items: { w: Widget; k: string }[]; nonce: number }) {
+function StatsStrip({ backend, dash, items, nonce, onAsk }: { backend: Backend; dash: Dashboard; items: { w: Widget; k: string }[]; nonce: number; onAsk: (p: string) => void }) {
   const n = items.length
   const cols = n <= 4 ? n : n === 5 ? 5 : n === 6 ? 3 : 4
   return (
@@ -263,7 +274,7 @@ function StatsStrip({ backend, dash, items, nonce }: { backend: Backend; dash: D
           )}
         >
           {items.map(({ w, k }) => (
-            <StatCell key={k} backend={backend} dash={dash} w={w} k={k} nonce={nonce} />
+            <StatCell key={k} backend={backend} dash={dash} w={w} k={k} nonce={nonce} onAsk={onAsk} />
           ))}
           {/* close the hairline grid when the last row is short */}
           {Array.from({ length: (cols - (n % cols)) % cols }).map((_, i) => (
@@ -276,117 +287,119 @@ function StatsStrip({ backend, dash, items, nonce }: { backend: Backend; dash: D
   )
 }
 
-/* ------------------------------------------------------------------ line (Tremor LineChart) */
+/* ------------------------------------------------------------------ shared chart bits */
 
 type TremorColor = AvailableChartColorsKeys
+type OnPick = (row: number, metric?: string) => void
 const SERIES_COLORS: TremorColor[] = ["blue", "emerald", "violet", "amber", "cyan", "pink", "indigo", "gray"]
 const seriesColors = (n: number): TremorColor[] => (n === 2 ? ["blue", "gray"] : SERIES_COLORS.slice(0, n))
 const label = (c: string) => c.replace(/_/g, " ")
-const yWidth = (labels: string[]) => Math.min(96, Math.max(36, Math.max(...labels.map((l) => l.length)) * 7.4 + 12))
+const yWidth = (labels: string[]) => Math.min(104, Math.max(36, Math.max(...labels.map((l) => l.length)) * 7.6 + 18))
+const NO_NUMBERS = () => tr("Query tidak punya kolom angka untuk digambar.", "The query has no numeric column to plot.")
 
-function lineModel(w: Widget, d: WidgetData) {
-  const series = numericSeries(d)
+/** Rows as Tremor chart data: `__x` is the x label, one key per series (legend name). */
+function seriesModel(w: Widget, d: WidgetData, max = 3, zero = false) {
+  const series = numericSeries(d, max)
   const names = series.map(label)
   const many = d.rows.length > 24
   const data = d.rows.map((r) => {
     const o: Record<string, unknown> = { __x: fmtLabel(r[d.columns[0]], many) }
-    series.forEach((c, k) => (o[names[k]] = isNum(r[c]) ? Number(r[c]) : null))
+    series.forEach((c, k) => (o[names[k]] = isNum(r[c]) ? Number(r[c]) : zero ? 0 : null))
     if (w.target != null) o.Target = w.target
     return o
   })
-  const first = data.map((o) => o[names[0]] as number | null).filter((v): v is number => v != null)
-  return { series, names, data, first, w }
+  const vals = data.flatMap((o) => names.map((c) => o[c] as number | null)).filter((v): v is number => v != null)
+  return { series, names, data, vals }
 }
 
-function LineBody({ m }: { m: ReturnType<typeof lineModel> }) {
-  const { names, data, first, w } = m
-  if (!names.length || !first.length) return <Empty>{tr("Query tidak punya kolom angka untuk digambar.", "The query has no numeric column to plot.")}</Empty>
-  const cats = w.target != null ? [...names, "Target"] : names
-  const colors = [...seriesColors(names.length), ...(w.target != null ? (["gray"] as TremorColor[]) : [])]
-  const vals = data.flatMap((o) => cats.map((c) => o[c] as number | null)).filter((v): v is number => v != null)
-  const last = first[first.length - 1]
-  const prev = first.length > 1 ? first[first.length - 2] : null
+function Headline({ w, values, name }: { w: Widget; values: number[]; name: string }) {
+  if (!values.length) return null
+  const last = values[values.length - 1]
+  const prev = values.length > 1 ? values[values.length - 2] : null
   const change = prev ? ((last - prev) / Math.abs(prev)) * 100 : null
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(last, w.format)}</span>
-        {change != null && Number.isFinite(change) ? (
-          <span className={cn("text-sm font-medium tabular-nums", change >= 0 ? "text-emerald-700 dark:text-emerald-500" : "text-red-700 dark:text-red-500")}>
-            {change >= 0 ? "+" : ""}
-            {num(change)}%
-          </span>
-        ) : null}
-        <span className="text-muted-foreground text-sm">
-          {names[0]} · {tr("terakhir", "latest")}
+    <div className="flex flex-wrap items-baseline gap-x-2">
+      <span className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(last, w.format)}</span>
+      {change != null && Number.isFinite(change) ? (
+        <span className={cn("text-sm font-medium tabular-nums", change >= 0 ? "text-emerald-700 dark:text-emerald-500" : "text-red-700 dark:text-red-500")}>
+          {change >= 0 ? "+" : ""}
+          {num(change)}%
         </span>
-      </div>
-      <LineChart
-        className="h-56"
-        data={data}
-        index="__x"
-        categories={cats}
-        colors={colors}
-        valueFormatter={(v) => fmtv(v, w.format)}
-        yAxisWidth={yWidth([fmtv(Math.max(...vals, 0), w.format), fmtv(Math.min(...vals, 0), w.format)])}
-        showLegend={cats.length > 1}
-        legendPosition="right"
-        connectNulls
-        tickGap={24}
-      />
+      ) : null}
+      <span className="text-muted-foreground text-sm">
+        {name} · {tr("terakhir", "latest")}
+      </span>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ line & area (Tremor LineChart / AreaChart) */
+
+function TrendBody({ w, d, onPick, area }: { w: Widget; d: WidgetData; onPick: OnPick; area?: boolean }) {
+  const { names, data, vals } = seriesModel(w, d)
+  const first = data.map((o) => o[names[0]] as number | null).filter((v): v is number => v != null)
+  if (!names.length || !first.length) return <Empty>{NO_NUMBERS()}</Empty>
+  const cats = w.target != null ? [...names, "Target"] : names
+  const colors = [...seriesColors(names.length), ...(w.target != null ? (["gray"] as TremorColor[]) : [])]
+  const all = w.target != null ? [...vals, w.target] : vals
+  const props = {
+    className: "h-56 cursor-pointer",
+    data,
+    index: "__x",
+    categories: cats,
+    colors,
+    valueFormatter: (v: number) => fmtv(v, w.format),
+    yAxisWidth: yWidth([fmtv(Math.max(...all, 0), w.format), fmtv(Math.min(...all, 0), w.format)]),
+    showLegend: cats.length > 1,
+    legendPosition: "right" as const,
+    connectNulls: true,
+    tickGap: 24,
+    onIndexClick: (i: number) => onPick(i),
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <Headline w={w} values={first} name={names[0]} />
+      {area ? <AreaChart {...props} fill="gradient" /> : <LineChart {...props} />}
     </div>
   )
 }
 
 /* ------------------------------------------------------------------ bars (Tremor BarChart / BarList) */
 
-/** Ranked categories as a Tremor-style bar list. */
-function RankBars({ w, d }: { w: Widget; d: WidgetData }) {
+/** Ranked categories as a Tremor BarList. */
+function RankBars({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick }) {
   const col = numericSeries(d, 1)[0]
-  const rows = d.rows.map((r) => ({ label: fmtLabel(r[d.columns[0]]), v: Number(r[col]) || 0 }))
-  const max = Math.max(...rows.map((r) => Math.abs(r.v)), 1)
+  const data = d.rows.map((r, i) => ({ key: String(i), name: fmtLabel(r[d.columns[0]]), value: Number(r[col]) || 0 }))
   return (
     <div className="flex flex-col gap-1.5">
       <div className="text-muted-foreground flex justify-between text-xs font-medium">
         <span>{label(d.columns[0])}</span>
         <span>{label(col)}</span>
       </div>
-      <ul className="flex flex-col gap-1.5">
-        {rows.map((r, i) => (
-          <li key={i} className="flex items-center gap-4">
-            <div className="relative h-8 min-w-0 flex-1">
-              <div className="absolute inset-y-0 left-0 rounded-sm bg-blue-200 dark:bg-blue-900" style={{ width: `${Math.max(2, (Math.abs(r.v) / max) * 100)}%` }} />
-              <span className="relative flex h-full items-center truncate px-2 text-sm text-gray-900 dark:text-gray-50">{r.label}</span>
-            </div>
-            <span className="shrink-0 text-sm font-medium text-gray-900 tabular-nums dark:text-gray-50">{fmtv(r.v, w.format)}</span>
-          </li>
-        ))}
-      </ul>
+      <BarList data={data} sortOrder="none" valueFormatter={(v) => fmtv(v, w.format)} onValueChange={(b) => onPick(Number(b.key))} />
     </div>
   )
 }
 
-function ColumnBars({ w, d }: { w: Widget; d: WidgetData }) {
-  const series = numericSeries(d)
-  const names = series.map(label)
-  const data = d.rows.map((r) => {
-    const o: Record<string, unknown> = { __x: fmtLabel(r[d.columns[0]], d.rows.length > 24) }
-    series.forEach((c, k) => (o[names[k]] = isNum(r[c]) ? Number(r[c]) : 0))
-    return o
-  })
-  const max = Math.max(...data.flatMap((o) => names.map((c) => o[c] as number)), 0)
+function ColumnBars({ w, d, onPick, stacked }: { w: Widget; d: WidgetData; onPick: OnPick; stacked?: boolean }) {
+  const { names, data } = seriesModel(w, d, stacked ? 6 : 3, true)
+  if (!names.length) return <Empty>{NO_NUMBERS()}</Empty>
+  const tops = data.map((o) => (stacked ? names.reduce((s, c) => s + Math.max(0, o[c] as number), 0) : Math.max(...names.map((c) => o[c] as number))))
+  const colors = stacked ? SERIES_COLORS.slice(0, names.length) : seriesColors(names.length)
   return (
     <BarChart
-      className="h-60"
+      className="h-60 cursor-pointer"
       data={data}
       index="__x"
       categories={names}
-      colors={seriesColors(names.length)}
+      colors={colors}
+      type={stacked ? "stacked" : "default"}
       valueFormatter={(v) => fmtv(v, w.format)}
-      yAxisWidth={yWidth([fmtv(max, w.format)])}
+      yAxisWidth={yWidth([fmtv(Math.max(...tops, 0), w.format)])}
       showLegend={names.length > 1}
       legendPosition="right"
       tickGap={4}
+      onIndexClick={(i) => onPick(i)}
     />
   )
 }
@@ -396,40 +409,136 @@ const isRank = (d: WidgetData) => {
   return !d.rows.every((r) => /^\d{4}-\d{2}/.test(String(r[d.columns[0]] ?? ""))) // time axes stay as columns
 }
 
-/* ------------------------------------------------------------------ donut → Tremor CategoryBar */
+/* ------------------------------------------------------------------ combo (Tremor ComboChart) */
+
+function ComboBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick }) {
+  const [bar, line] = numericSeries(d, 2)
+  if (!bar) return <Empty>{NO_NUMBERS()}</Empty>
+  const fb = columnFormat(bar, w.columns, w.format)
+  const fl = line ? columnFormat(line, w.columns, "number") : "number"
+  const [nb, nl] = [label(bar), line ? label(line) : ""]
+  const data = d.rows.map((r) => ({ __x: fmtLabel(r[d.columns[0]], d.rows.length > 24), [nb]: Number(r[bar]) || 0, ...(line ? { [nl]: isNum(r[line]) ? Number(r[line]) : null } : {}) }))
+  const maxB = Math.max(...data.map((o) => o[nb] as number), 0)
+  const maxL = line ? Math.max(...data.map((o) => (o[nl] as number) ?? 0), 0) : 0
+  return (
+    <ComboChart
+      className="h-60 cursor-pointer"
+      data={data}
+      index="__x"
+      enableBiaxial={!!line}
+      legendPosition="right"
+      tickGap={8}
+      onIndexClick={(i) => onPick(i)}
+      barSeries={{ categories: [nb], colors: ["blue"], valueFormatter: (v) => fmtv(v, fb), yAxisWidth: yWidth([fmtv(maxB, fb)]) }}
+      lineSeries={line ? { categories: [nl], colors: ["amber"], valueFormatter: (v) => fmtv(v, fl), yAxisWidth: yWidth([fmtv(maxL, fl)]), connectNulls: true } : undefined}
+    />
+  )
+}
+
+/* ------------------------------------------------------------------ diverging (Tremor ConditionalBarChart) */
+
+function DivergingBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick }) {
+  const col = numericSeries(d, 1)[0]
+  if (!col) return <Empty>{NO_NUMBERS()}</Empty>
+  const name = label(col)
+  const data = d.rows.map((r) => ({ __x: fmtLabel(r[d.columns[0]], d.rows.length > 24), [name]: Number(r[col]) || 0 }))
+  const vals = data.map((o) => o[name] as number)
+  const total = vals.reduce((a, b) => a + b, 0)
+  const pos = vals.filter((v) => v >= 0).length
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className={cn("text-2xl font-semibold tracking-tight tabular-nums", total < 0 && "text-red-700 dark:text-red-500")}>{fmtv(total, w.format)}</span>
+        <span className="text-muted-foreground text-sm">
+          {tr("total", "total")} · {pos} {tr("positif", "positive")}, {vals.length - pos} {tr("negatif", "negative")}
+        </span>
+      </div>
+      <ConditionalBarChart
+        className="h-56 cursor-pointer"
+        data={data}
+        index="__x"
+        categories={[name]}
+        showLegend={false}
+        valueFormatter={(v) => fmtv(v, w.format)}
+        yAxisWidth={yWidth([fmtv(Math.max(...vals, 0), w.format), fmtv(Math.min(...vals, 0), w.format)])}
+        colorFor={(v) => (v >= 0 ? "fill-emerald-500 dark:fill-emerald-500" : "fill-red-500 dark:fill-red-500")}
+        tickGap={4}
+        onIndexClick={(i) => onPick(i)}
+      />
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ shares: donut (CategoryBar) and pie (DonutChart) */
 
 const SHARE_COLORS: TremorColor[] = ["blue", "emerald", "violet", "amber", "cyan", "pink", "indigo", "gray"]
 
-function DonutBody({ w, d }: { w: Widget; d: WidgetData }) {
+function shareModel(d: WidgetData) {
   const items = d.rows.slice(0, 8).map((r) => ({ name: fmtLabel(r[d.columns[0]]), value: Math.max(0, Number(r[d.columns[1]]) || 0) }))
   const total = items.reduce((s, x) => s + x.value, 0) || 1
-  const pct = items.map((x) => (x.value / total) * 100)
+  return { items, total, pct: items.map((x) => (x.value / total) * 100) }
+}
+
+function ShareLegend({ w, m, onPick, className }: { w: Widget; m: ReturnType<typeof shareModel>; onPick: OnPick; className?: string }) {
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <div className="text-muted-foreground text-sm">Total</div>
-        <div className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(total, w.format)}</div>
-      </div>
-      <CategoryBar values={pct} colors={SHARE_COLORS.slice(0, items.length)} showLabels={false} />
-      <ul className="grid grid-cols-2 gap-x-6 gap-y-3 @md/w:grid-cols-3 @3xl/w:grid-cols-4">
-        {items.map((x, i) => (
-          <li key={i} className="min-w-0">
-            <div className="text-base font-semibold tabular-nums">{num(pct[i])}%</div>
+    <ul className={cn("grid gap-x-6 gap-y-1", className)}>
+      {m.items.map((x, i) => (
+        <li key={i} className="min-w-0">
+          <button type="button" onClick={() => onPick(i)} className="hover:bg-muted/60 -mx-2 w-[calc(100%+1rem)] rounded-md px-2 py-1.5 text-left transition-colors">
+            <div className="text-base font-semibold tabular-nums">{num(m.pct[i])}%</div>
             <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
               <span className={cn("size-2.5 shrink-0 rounded-sm", getColorClassName(SHARE_COLORS[i], "bg"))} />
               <span className="truncate">{x.name}</span>
             </div>
             <div className="text-muted-foreground/80 text-xs tabular-nums">{fmtv(x.value, w.format)}</div>
-          </li>
-        ))}
-      </ul>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function DonutBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick }) {
+  const m = shareModel(d)
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <div className="text-muted-foreground text-sm">Total</div>
+        <div className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(m.total, w.format)}</div>
+      </div>
+      <CategoryBar values={m.pct} colors={SHARE_COLORS.slice(0, m.items.length)} showLabels={false} />
+      <ShareLegend w={w} m={m} onPick={onPick} className="grid-cols-2 @md/w:grid-cols-3 @3xl/w:grid-cols-4" />
+    </div>
+  )
+}
+
+function PieBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick }) {
+  const m = shareModel(d)
+  return (
+    <div className="flex flex-col items-center gap-6 @sm/w:flex-row @sm/w:items-center">
+      <DonutChart
+        className="size-40 shrink-0 @lg/w:size-44"
+        data={m.items}
+        category="name"
+        value="value"
+        colors={SHARE_COLORS.slice(0, m.items.length)}
+        showLabel
+        label={fmtv(m.total, w.format)}
+        valueFormatter={(v) => fmtv(v, w.format)}
+        onValueChange={(e) => {
+          if (!e) return
+          const i = m.items.findIndex((x) => x.name === e.categoryClicked)
+          if (i >= 0) onPick(i)
+        }}
+      />
+      <ShareLegend w={w} m={m} onPick={onPick} className="w-full grid-cols-2 @3xl/w:grid-cols-3" />
     </div>
   )
 }
 
 /* ------------------------------------------------------------------ progress */
 
-function ProgressBody({ w, d }: { w: Widget; d: WidgetData }) {
+function ProgressBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick }) {
   const [c0, c1, c2] = d.columns
   const rows = d.rows.map((r) => {
     const v = Number(r[c1])
@@ -439,7 +548,7 @@ function ProgressBody({ w, d }: { w: Widget; d: WidgetData }) {
   if (rows.length === 1) {
     const r = rows[0]
     return (
-      <div className="flex items-center justify-between gap-6">
+      <button type="button" onClick={() => onPick(0)} className="hover:bg-muted/50 -m-2 flex items-center justify-between gap-6 rounded-lg p-2 text-left">
         <div className="min-w-0">
           <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
             <span className="size-2.5 rounded-sm bg-blue-500" /> {r.name}
@@ -454,41 +563,124 @@ function ProgressBody({ w, d }: { w: Widget; d: WidgetData }) {
         <ProgressCircle value={Math.min(100, r.p)} radius={44} strokeWidth={8} variant={r.p >= 100 ? "success" : "default"}>
           <span className="text-sm font-medium tabular-nums">{num(r.p, 0)}%</span>
         </ProgressCircle>
-      </div>
+      </button>
     )
   }
   return (
-    <ul className="flex flex-col gap-4">
+    <ul className="flex flex-col gap-1">
       {rows.map((r, i) => (
-        <li key={i} className="flex flex-col gap-1.5">
-          <div className="flex items-baseline gap-2 text-sm">
-            <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
-            {r.t ? (
-              <span className="text-muted-foreground hidden text-xs tabular-nums sm:inline">
-                {fmtv(r.v, w.format)} / {fmtv(r.t, w.format)}
-              </span>
-            ) : null}
-            <span className={cn("w-12 text-right font-semibold tabular-nums", r.p >= 100 && "text-emerald-600 dark:text-emerald-500")}>{num(r.p, 0)}%</span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-blue-100 dark:bg-blue-500/20">
-            <div className={cn("h-full rounded-full", r.p >= 100 ? "bg-emerald-500" : "bg-blue-500")} style={{ width: `${Math.min(100, r.p)}%` }} />
-          </div>
+        <li key={i}>
+          <button type="button" onClick={() => onPick(i)} className="hover:bg-muted/50 -mx-2 flex w-[calc(100%+1rem)] flex-col gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors">
+            <div className="flex w-full items-baseline gap-2 text-sm">
+              <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
+              {r.t ? (
+                <span className="text-muted-foreground hidden text-xs tabular-nums sm:inline">
+                  {fmtv(r.v, w.format)} / {fmtv(r.t, w.format)}
+                </span>
+              ) : null}
+              <span className={cn("w-12 text-right font-semibold tabular-nums", r.p >= 100 && "text-emerald-600 dark:text-emerald-500")}>{num(r.p, 0)}%</span>
+            </div>
+            <ProgressBar value={Math.min(100, r.p)} variant={r.p >= 100 ? "success" : "default"} className="w-full" />
+          </button>
         </li>
       ))}
     </ul>
   )
 }
 
+/* ------------------------------------------------------------------ spark cards (Tremor SparkAreaChart) */
+
+function SparkBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick }) {
+  const series = numericSeries(d, 6)
+  if (!series.length) return <Empty>{NO_NUMBERS()}</Empty>
+  const last = d.rows.length - 1
+  return (
+    <div className={cn("grid grid-cols-1 gap-3 @sm/w:grid-cols-2", series.length >= 3 && "@3xl/w:grid-cols-3", series.length === 4 && "@5xl/w:grid-cols-4")}>
+      {series.map((c, k) => {
+        const f = columnFormat(c, w.columns, w.format)
+        const vals = d.rows.map((r) => (isNum(r[c]) ? Number(r[c]) : null))
+        const v = vals[last]
+        const p = last > 0 ? vals[last - 1] : null
+        const ch = v != null && p ? ((v - p) / Math.abs(p)) * 100 : null
+        const color = SERIES_COLORS[k % SERIES_COLORS.length]
+        const good = ch != null && (LOWER_IS_BETTER.test(c) ? ch <= 0 : ch >= 0)
+        return (
+          <button key={c} type="button" onClick={() => onPick(last, c)} className="hover:bg-muted/40 flex flex-col gap-2 rounded-lg border p-3 text-left transition-colors">
+            <span className="text-muted-foreground truncate text-xs font-medium">{label(c)}</span>
+            <div className="flex items-end justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-lg font-semibold tracking-tight tabular-nums">{fmtv(v, f)}</div>
+                {ch != null && Number.isFinite(ch) ? (
+                  <div className={cn("text-xs font-medium tabular-nums", good ? "text-emerald-700 dark:text-emerald-500" : "text-red-700 dark:text-red-500")}>
+                    {ch >= 0 ? "+" : ""}
+                    {num(ch)}% <span className="text-muted-foreground font-normal">{tr("dari", "vs")} {fmtLabel(d.rows[last - 1][d.columns[0]])}</span>
+                  </div>
+                ) : null}
+              </div>
+              <SparkAreaChart className="h-10 w-24 shrink-0 @lg/w:w-28" data={d.rows.map((r, i) => ({ i, v: vals[i] }))} index="i" categories={["v"]} colors={[color]} fill="gradient" autoMinValue connectNulls />
+            </div>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ tracker (Tremor Tracker) */
+
+const TRACK_BG = {
+  "success-light": "bg-emerald-500 dark:bg-emerald-500",
+  "info-light": "bg-blue-500 dark:bg-blue-500",
+  "warning-light": "bg-amber-400 dark:bg-amber-500",
+  "destructive-light": "bg-red-500 dark:bg-red-500",
+} as const
+
+function TrackerBody({ d, onPick }: { d: WidgetData; onPick: OnPick }) {
+  const [c0, c1, c2] = d.columns
+  const tones = d.rows.map((r) => toneOf(r[c1]))
+  const counts = new Map<string, number>()
+  d.rows.forEach((r) => counts.set(String(r[c1] ?? "—"), (counts.get(String(r[c1] ?? "—")) ?? 0) + 1))
+  const good = tones.filter((t) => t === "success-light").length
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4)
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-2xl font-semibold tracking-tight tabular-nums">{num((good / d.rows.length) * 100)}%</span>
+        <span className="text-muted-foreground text-sm">
+          {good} {tr("dari", "of")} {d.rows.length} {tr("baik", "good")}
+        </span>
+      </div>
+      <Tracker
+        className="h-9"
+        hoverEffect
+        data={d.rows.map((r, i) => ({
+          color: tones[i] ? TRACK_BG[tones[i]!] : "bg-gray-300 dark:bg-gray-600",
+          tooltip: `${fmtLabel(r[c0])} · ${r[c1] ?? "—"}${c2 && r[c2] != null ? ` · ${r[c2]}` : ""}`,
+          onClick: () => onPick(i),
+        }))}
+      />
+      <div className="text-muted-foreground flex justify-between text-xs">
+        <span>{fmtLabel(d.rows[0][c0])}</span>
+        <span>{fmtLabel(d.rows[d.rows.length - 1][c0])}</span>
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {top.map(([k, n]) => {
+          const t = toneOf(k)
+          return (
+            <li key={k} className="text-muted-foreground inline-flex items-center gap-1.5">
+              <span className={cn("size-2.5 rounded-sm", t ? TRACK_BG[t] : "bg-gray-300 dark:bg-gray-600")} />
+              {k} <span className="text-foreground font-medium tabular-nums">{n}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------------ table */
 
-const STATUS_TONE: [RegExp, "success-light" | "warning-light" | "destructive-light" | "info-light"][] = [
-  [/hampir|waspada|mendekati|menunggu|pending|tertunda|perlu|draft|draf|warning|risk/i, "warning-light"],
-  [/lewat|habis|melebihi|kritis|batal|gagal|ditolak|blokir|expired|kedaluwarsa|cancel|fail|blocked|over/i, "destructive-light"],
-  [/dibayar|selesai|aktif|diterima|lunas|sukses|berhasil|baik|aman|tercapai|done|paid|active|success|\bok\b/i, "success-light"],
-  [/dikirim|proses|berjalan|shipped|processing|stabil/i, "info-light"],
-]
-
-function TableFrame({ w, load, onReload, onAsk, className }: { w: Widget; load: Load; onReload: () => void; onAsk: (p: string) => void; className?: string }) {
+function TableFrame({ w, load, onReload, onAsk, onDetail, onPick, className }: { w: Widget; load: Load; onReload: () => void; onAsk: (p: string) => void; onDetail: () => void; onPick: OnPick; className?: string }) {
   const d = useMemo(() => (load.state === "ok" ? load.data : { columns: [] as string[], rows: [] as Record<string, unknown>[] }), [load])
   const [q, setQ] = useState("")
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 })
@@ -514,7 +706,7 @@ function TableFrame({ w, load, onReload, onAsk, className }: { w: Widget; load: 
           cell: ({ row }) => {
             const v = row.original[c]
             if (status && v != null) {
-              const tone = STATUS_TONE.find(([re]) => re.test(String(v)))?.[1]
+              const tone = toneOf(v)
               return (
                 <Badge variant={tone ?? "outline"} size="sm">
                   {String(v)}
@@ -549,12 +741,13 @@ function TableFrame({ w, load, onReload, onAsk, className }: { w: Widget; load: 
   })
 
   return (
-    <DataGrid table={table} recordCount={data.length} emptyMessage={tr("Tidak ada baris yang cocok", "No matching rows")} tableLayout={{ headerBackground: true, width: "auto" }}>
+    <DataGrid table={table} recordCount={data.length} onRowClick={(r) => onPick(Number(r.__i))} emptyMessage={tr("Tidak ada baris yang cocok", "No matching rows")} tableLayout={{ headerBackground: true, width: "auto" }}>
       <WidgetFrame
         w={w}
         load={load}
         onReload={onReload}
         onAsk={onAsk}
+        onDetail={onDetail}
         className={className}
         flushPanel
         aside={
@@ -585,27 +778,30 @@ function TableFrame({ w, load, onReload, onAsk, className }: { w: Widget; load: 
 
 function WidgetSlot({ backend, dash, w, k, nonce, onAsk, className }: { backend: Backend; dash: Dashboard; w: Widget; k: string; nonce: number; onAsk: (p: string) => void; className?: string }) {
   const [load, reload] = useWidgetData(backend, dash.id, k, nonce)
-  const props = { w, load, onReload: reload, onAsk, className }
-  if (w.type === "table") return <TableFrame {...props} />
+  const [sel, setSel] = useState<Selection | null>(null)
+  const onPick: OnPick = (row, metric) => setSel({ row, metric })
+  const props = { w, load, onReload: reload, onAsk, onDetail: () => setSel({ row: null }), className }
   const d = load.state === "ok" ? load.data : null
   let body: ReactNode = null
-  let aside: ReactNode = null
   if (d && d.rows.length) {
-    if (w.type === "line") {
-      const m = lineModel(w, d)
-      body = <LineBody m={m} />
-    } else if (w.type === "bar") {
-      if (isRank(d)) body = <RankBars w={w} d={d} />
-      else {
-        body = <ColumnBars w={w} d={d} />
-      }
-    } else if (w.type === "donut") body = <DonutBody w={w} d={d} />
-    else if (w.type === "progress") body = <ProgressBody w={w} d={d} />
+    const p = { w, d, onPick }
+    if (w.type === "line") body = <TrendBody {...p} />
+    else if (w.type === "area") body = <TrendBody {...p} area />
+    else if (w.type === "bar") body = isRank(d) ? <RankBars {...p} /> : <ColumnBars {...p} />
+    else if (w.type === "stacked_bar") body = <ColumnBars {...p} stacked />
+    else if (w.type === "combo") body = <ComboBody {...p} />
+    else if (w.type === "diverging") body = <DivergingBody {...p} />
+    else if (w.type === "donut") body = <DonutBody {...p} />
+    else if (w.type === "pie") body = <PieBody {...p} />
+    else if (w.type === "progress") body = <ProgressBody {...p} />
+    else if (w.type === "spark") body = <SparkBody {...p} />
+    else if (w.type === "tracker") body = <TrackerBody d={d} onPick={onPick} />
   }
   return (
-    <WidgetFrame {...props} aside={aside}>
-      {body}
-    </WidgetFrame>
+    <>
+      {w.type === "table" ? <TableFrame {...props} onPick={onPick} /> : <WidgetFrame {...props}>{body}</WidgetFrame>}
+      <DetailDialog backend={backend} dashId={dash.id} wkey={k} w={w} data={d} sel={sel} onClose={() => setSel(null)} onAsk={onAsk} />
+    </>
   )
 }
 
@@ -651,7 +847,7 @@ export function DashboardBody({ backend, dash, nonce, onAsk }: { backend: Backen
   const rest = pack(all.filter((x) => x.w.type !== "kpi"))
   return (
     <div className="@container/dash flex flex-col gap-4">
-      {kpis.length ? <StatsStrip backend={backend} dash={dash} items={kpis} nonce={nonce} /> : null}
+      {kpis.length ? <StatsStrip backend={backend} dash={dash} items={kpis} nonce={nonce} onAsk={onAsk} /> : null}
       {rest.length ? (
         <div className="grid grid-cols-1 gap-4 @2xl/dash:grid-cols-2 @4xl/dash:grid-cols-6">
           {rest.map(({ w, k, lg, md }) => (

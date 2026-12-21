@@ -543,6 +543,8 @@ interface BarChartProps extends React.HTMLAttributes<HTMLDivElement> {
   maxValue?: number
   allowDecimals?: boolean
   onValueChange?: (value: BarChartEventProps) => void
+  /** Click anywhere on the plot: index of the nearest x value. */
+  onIndexClick?: (index: number) => void
   enableLegendSlider?: boolean
   tickGap?: number
   barCategoryGap?: string | number
@@ -577,6 +579,7 @@ const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(
       allowDecimals = true,
       className,
       onValueChange,
+      onIndexClick,
       enableLegendSlider = false,
       barCategoryGap,
       tickGap = 5,
@@ -656,7 +659,12 @@ const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(
           <RechartsBarChart
             data={data}
             onClick={
-              hasOnValueChange && (activeLegend || activeBar)
+              onIndexClick
+                ? (st: { activeTooltipIndex?: unknown }) => {
+                    const i = Number(st?.activeTooltipIndex)
+                    if (Number.isInteger(i) && i >= 0) onIndexClick(i)
+                  }
+                : hasOnValueChange && (activeLegend || activeBar)
                 ? () => {
                     setActiveBar(undefined)
                     setActiveLegend(undefined)
