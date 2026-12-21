@@ -1,7 +1,8 @@
 // Dashboard renderer in the ReUI block idiom: one stats strip for every KPI, and each
-// other widget as a Frame (title row on the frame, content on a raised panel).
+// other widget as a Frame (title row on the frame, content on a raised panel). Charts are
+// Tremor components (MIT, see components/tremor/LICENSE.md).
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react"
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ReferenceLine, XAxis, YAxis } from "recharts"
+
 import { type ColumnDef, type PaginationState, type SortingState, useTable } from "@tanstack/react-table"
 import {
   CodeIcon,
@@ -41,6 +42,11 @@ import { columnFormat, fmtFull, fmtLabel, fmtv, isNum, num } from "@/lib/format"
 import type { Dashboard, Format, Widget, WidgetData } from "@/lib/types"
 import { tr, useLang } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { BarChart } from "@/components/tremor/BarChart"
+import { CategoryBar } from "@/components/tremor/CategoryBar"
+import { type AvailableChartColorsKeys, getColorClassName } from "@/components/tremor/chartUtils"
+import { LineChart } from "@/components/tremor/LineChart"
+import { ProgressCircle } from "@/components/tremor/ProgressCircle"
 
 const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)", "var(--chart-7)", "var(--chart-8)"]
 
@@ -270,194 +276,118 @@ function StatsStrip({ backend, dash, items, nonce }: { backend: Backend; dash: D
   )
 }
 
-/* ------------------------------------------------------------------ line / area */
+/* ------------------------------------------------------------------ line (Tremor LineChart) */
 
-function TooltipRow({ k, label, value }: { k: string; label: string; value: string }) {
-  return (
-    <div className="flex w-full items-center justify-between gap-3">
-      <div className="flex items-center gap-1.5">
-        <div className="h-2.5 w-2.5 shrink-0 rounded-xs bg-(--color-bg)" style={{ "--color-bg": `var(--color-${k})` } as CSSProperties} />
-        <span className="text-muted-foreground">{label}</span>
-      </div>
-      <span className="text-foreground font-semibold tabular-nums">{value}</span>
-    </div>
-  )
-}
-
-const axisWidth = (labels: string[]) => Math.min(96, Math.max(32, Math.max(...labels.map((l) => l.length)) * 7.8 + 16))
+type TremorColor = AvailableChartColorsKeys
+const SERIES_COLORS: TremorColor[] = ["blue", "emerald", "violet", "amber", "cyan", "pink", "indigo", "gray"]
+const seriesColors = (n: number): TremorColor[] => (n === 2 ? ["blue", "gray"] : SERIES_COLORS.slice(0, n))
+const label = (c: string) => c.replace(/_/g, " ")
+const yWidth = (labels: string[]) => Math.min(96, Math.max(36, Math.max(...labels.map((l) => l.length)) * 7.4 + 12))
 
 function lineModel(w: Widget, d: WidgetData) {
   const series = numericSeries(d)
+  const names = series.map(label)
   const many = d.rows.length > 24
   const data = d.rows.map((r) => {
-    const o: Record<string, unknown> = { label: fmtLabel(r[d.columns[0]], many) }
-    series.forEach((c, k) => (o["s" + k] = isNum(r[c]) ? Number(r[c]) : null))
+    const o: Record<string, unknown> = { __x: fmtLabel(r[d.columns[0]], many) }
+    series.forEach((c, k) => (o[names[k]] = isNum(r[c]) ? Number(r[c]) : null))
+    if (w.target != null) o.Target = w.target
     return o
   })
-  const first = data.map((o) => o.s0 as number | null).filter((v): v is number => v != null)
-  const config = Object.fromEntries(series.map((c, k) => ["s" + k, { label: c, color: COLORS[k] }])) satisfies ChartConfig
-  return { series, data, first, config, w }
+  const first = data.map((o) => o[names[0]] as number | null).filter((v): v is number => v != null)
+  return { series, names, data, first, w }
 }
 
 function LineBody({ m }: { m: ReturnType<typeof lineModel> }) {
-  const { series, data, first, config, w } = m
-  if (!series.length || !first.length) return <Empty>{tr("Query tidak punya kolom angka untuk digambar.", "The query has no numeric column to plot.")}</Empty>
-  const vals = data.flatMap((o) => series.map((_, k) => o["s" + k] as number | null)).filter((v): v is number => v != null)
-  if (w.target != null) vals.push(w.target)
-  const yw = axisWidth([fmtv(Math.max(...vals, 0), w.format), fmtv(Math.min(...vals, 0), w.format)])
+  const { names, data, first, w } = m
+  if (!names.length || !first.length) return <Empty>{tr("Query tidak punya kolom angka untuk digambar.", "The query has no numeric column to plot.")}</Empty>
+  const cats = w.target != null ? [...names, "Target"] : names
+  const colors = [...seriesColors(names.length), ...(w.target != null ? (["gray"] as TremorColor[]) : [])]
+  const vals = data.flatMap((o) => cats.map((c) => o[c] as number | null)).filter((v): v is number => v != null)
   const last = first[first.length - 1]
   const prev = first.length > 1 ? first[first.length - 2] : null
   const change = prev ? ((last - prev) / Math.abs(prev)) * 100 : null
-  const gid = "ln" + w.title.replace(/\W/g, "").slice(0, 24) + series.length
   return (
-    <div className="flex flex-1 flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-        <div className="min-w-0">
-          <div className="text-muted-foreground truncate text-xs">{series[0].replace(/_/g, " ")} · {tr("terakhir", "latest")}</div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(last, w.format)}</span>
-            {change != null && Number.isFinite(change) ? (
-              <span className={cn("text-xs font-medium tabular-nums", change >= 0 ? "text-success" : "text-destructive")}>
-                {change >= 0 ? "+" : ""}
-                {num(change)}%
-              </span>
-            ) : null}
-          </div>
-        </div>
-        <div className="text-muted-foreground flex gap-2 text-xs">
-          <span>
-            Min <b className="text-foreground font-medium tabular-nums">{fmtv(Math.min(...first), w.format)}</b>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(last, w.format)}</span>
+        {change != null && Number.isFinite(change) ? (
+          <span className={cn("text-sm font-medium tabular-nums", change >= 0 ? "text-emerald-700 dark:text-emerald-500" : "text-red-700 dark:text-red-500")}>
+            {change >= 0 ? "+" : ""}
+            {num(change)}%
           </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {tr("Maks", "Max")} <b className="text-foreground font-medium tabular-nums">{fmtv(Math.max(...first), w.format)}</b>
-          </span>
-        </div>
+        ) : null}
+        <span className="text-muted-foreground text-sm">
+          {names[0]} · {tr("terakhir", "latest")}
+        </span>
       </div>
-      <ChartContainer config={config} className="aspect-auto h-[220px] w-full @4xl/dash:h-auto @4xl/dash:min-h-[220px] @4xl/dash:flex-1">
-        <AreaChart data={data} margin={{ top: 6, right: 6, bottom: 0, left: 0 }}>
-          <defs>
-            <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--color-s0)" stopOpacity={0.28} />
-              <stop offset="95%" stopColor="var(--color-s0)" stopOpacity={0.02} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid vertical={false} strokeDasharray="3 3" />
-          <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={28} />
-          <YAxis width={yw} tickLine={false} axisLine={false} tickFormatter={(v) => fmtv(v, w.format)} tickCount={4} />
-          <ChartTooltip
-            cursor={{ stroke: "var(--border)" }}
-            content={
-              <ChartTooltipContent
-                indicator="dot"
-                className="min-w-44 gap-2"
-                labelFormatter={(l) => <div className="border-border/50 border-b pb-1.5 text-xs font-medium">{String(l)}</div>}
-                formatter={(value, name) => <TooltipRow k={String(name)} label={config[String(name)]?.label ?? String(name)} value={fmtFull(value, w.format)} />}
-              />
-            }
-          />
-          {w.target != null ? (
-            <ReferenceLine
-              y={w.target}
-              stroke="var(--muted-foreground)"
-              strokeDasharray="4 4"
-              label={{ value: "Target " + fmtv(w.target, w.format), position: "insideTopRight", fontSize: 11, fill: "var(--muted-foreground)" }}
-            />
-          ) : null}
-          {series
-            .map((_, k) => k)
-            .reverse()
-            .map((k) => (
-              <Area
-                key={k}
-                dataKey={"s" + k}
-                type="monotone"
-                fill={k === 0 ? `url(#${gid})` : "none"}
-                stroke={`var(--color-s${k})`}
-                strokeWidth={k === 0 ? 2 : 1.5}
-                strokeDasharray={k === 0 ? undefined : "4 4"}
-                dot={false}
-                activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--background)" }}
-              />
-            ))}
-        </AreaChart>
-      </ChartContainer>
+      <LineChart
+        className="h-56"
+        data={data}
+        index="__x"
+        categories={cats}
+        colors={colors}
+        valueFormatter={(v) => fmtv(v, w.format)}
+        yAxisWidth={yWidth([fmtv(Math.max(...vals, 0), w.format), fmtv(Math.min(...vals, 0), w.format)])}
+        showLegend={cats.length > 1}
+        legendPosition="right"
+        connectNulls
+        tickGap={24}
+      />
     </div>
   )
 }
 
-/* ------------------------------------------------------------------ bars */
+/* ------------------------------------------------------------------ bars (Tremor BarChart / BarList) */
 
-/** Ranked pill bars for categories. */
+/** Ranked categories as a Tremor-style bar list. */
 function RankBars({ w, d }: { w: Widget; d: WidgetData }) {
   const col = numericSeries(d, 1)[0]
   const rows = d.rows.map((r) => ({ label: fmtLabel(r[d.columns[0]]), v: Number(r[col]) || 0 }))
   const max = Math.max(...rows.map((r) => Math.abs(r.v)), 1)
   return (
-    <ul className="flex flex-col gap-2">
-      {rows.map((r, i) => {
-        const c = COLORS[i % 5]
-        const pct = Math.max(4, (Math.abs(r.v) / max) * 100)
-        return (
-          <li key={i} className="flex items-center gap-3">
-            <div className="bg-muted relative h-8 min-w-0 flex-1 overflow-hidden rounded-full">
-              <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${pct}%`, background: `color-mix(in oklch, ${c} 28%, transparent)` }} />
-              <div className="relative flex h-full items-center gap-2 px-3 text-sm">
-                <span className="size-1.5 shrink-0 rounded-full" style={{ background: c }} />
-                <span className="truncate">{r.label}</span>
-              </div>
+    <div className="flex flex-col gap-1.5">
+      <div className="text-muted-foreground flex justify-between text-xs font-medium">
+        <span>{label(d.columns[0])}</span>
+        <span>{label(col)}</span>
+      </div>
+      <ul className="flex flex-col gap-1.5">
+        {rows.map((r, i) => (
+          <li key={i} className="flex items-center gap-4">
+            <div className="relative h-8 min-w-0 flex-1">
+              <div className="absolute inset-y-0 left-0 rounded-sm bg-blue-200 dark:bg-blue-900" style={{ width: `${Math.max(2, (Math.abs(r.v) / max) * 100)}%` }} />
+              <span className="relative flex h-full items-center truncate px-2 text-sm text-gray-900 dark:text-gray-50">{r.label}</span>
             </div>
-            <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums" style={{ color: c }}>
-              {fmtv(r.v, w.format)}
-            </span>
+            <span className="shrink-0 text-sm font-medium text-gray-900 tabular-nums dark:text-gray-50">{fmtv(r.v, w.format)}</span>
           </li>
-        )
-      })}
-    </ul>
+        ))}
+      </ul>
+    </div>
   )
 }
 
 function ColumnBars({ w, d }: { w: Widget; d: WidgetData }) {
   const series = numericSeries(d)
+  const names = series.map(label)
   const data = d.rows.map((r) => {
-    const o: Record<string, unknown> = { label: fmtLabel(r[d.columns[0]], d.rows.length > 24) }
-    series.forEach((c, k) => (o["s" + k] = isNum(r[c]) ? Number(r[c]) : 0))
+    const o: Record<string, unknown> = { __x: fmtLabel(r[d.columns[0]], d.rows.length > 24) }
+    series.forEach((c, k) => (o[names[k]] = isNum(r[c]) ? Number(r[c]) : 0))
     return o
   })
-  const config = Object.fromEntries(series.map((c, k) => ["s" + k, { label: c, color: COLORS[k] }])) satisfies ChartConfig
-  const [active, setActive] = useState<number | null>(null)
-  const max = Math.max(...data.flatMap((o) => series.map((_, k) => o["s" + k] as number)), 0)
+  const max = Math.max(...data.flatMap((o) => names.map((c) => o[c] as number)), 0)
   return (
-    <ChartContainer config={config} className="aspect-auto h-[240px] w-full">
-      <BarChart
-        data={data}
-        margin={{ top: 6, right: 4, bottom: 0, left: 0 }}
-        onMouseLeave={() => setActive(null)}
-        onMouseMove={(s) => setActive(s && typeof s.activeTooltipIndex === "number" ? s.activeTooltipIndex : s?.activeTooltipIndex != null ? Number(s.activeTooltipIndex) : null)}
-      >
-        <CartesianGrid vertical={false} strokeDasharray="3 3" />
-        <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={6} />
-        <YAxis width={axisWidth([fmtv(max, w.format)])} tickLine={false} axisLine={false} tickFormatter={(v) => fmtv(v, w.format)} tickCount={4} />
-        <ChartTooltip
-          cursor={false}
-          content={
-            <ChartTooltipContent
-              className="min-w-40 gap-2"
-              labelFormatter={(l) => <div className="text-xs font-medium">{String(l)}</div>}
-              formatter={(value, name) => <TooltipRow k={String(name)} label={config[String(name)]?.label ?? String(name)} value={fmtFull(value, w.format)} />}
-            />
-          }
-        />
-        {w.target != null ? <ReferenceLine y={w.target} stroke="var(--muted-foreground)" strokeDasharray="4 4" /> : null}
-        {series.map((_, k) => (
-          <Bar key={k} dataKey={"s" + k} fill={`var(--color-s${k})`} radius={4} maxBarSize={28}>
-            {data.map((_, i) => (
-              <Cell key={i} fillOpacity={active == null || active === i ? 1 : 0.35} />
-            ))}
-          </Bar>
-        ))}
-      </BarChart>
-    </ChartContainer>
+    <BarChart
+      className="h-60"
+      data={data}
+      index="__x"
+      categories={names}
+      colors={seriesColors(names.length)}
+      valueFormatter={(v) => fmtv(v, w.format)}
+      yAxisWidth={yWidth([fmtv(max, w.format)])}
+      showLegend={names.length > 1}
+      legendPosition="right"
+      tickGap={4}
+    />
   )
 }
 
@@ -466,70 +396,33 @@ const isRank = (d: WidgetData) => {
   return !d.rows.every((r) => /^\d{4}-\d{2}/.test(String(r[d.columns[0]] ?? ""))) // time axes stay as columns
 }
 
-/* ------------------------------------------------------------------ donut */
+/* ------------------------------------------------------------------ donut → Tremor CategoryBar */
+
+const SHARE_COLORS: TremorColor[] = ["blue", "emerald", "violet", "amber", "cyan", "pink", "indigo", "gray"]
 
 function DonutBody({ w, d }: { w: Widget; d: WidgetData }) {
-  const items = d.rows.slice(0, 8).map((r, i) => ({ key: "p" + i, name: fmtLabel(r[d.columns[0]]), value: Math.max(0, Number(r[d.columns[1]]) || 0) }))
+  const items = d.rows.slice(0, 8).map((r) => ({ name: fmtLabel(r[d.columns[0]]), value: Math.max(0, Number(r[d.columns[1]]) || 0) }))
   const total = items.reduce((s, x) => s + x.value, 0) || 1
-  const config = Object.fromEntries(items.map((x, i) => [x.key, { label: x.name, color: COLORS[i] }])) satisfies ChartConfig
+  const pct = items.map((x) => (x.value / total) * 100)
   return (
-    <div className="@container">
-      <div className="flex flex-col items-center gap-5 @md:flex-row @md:gap-6">
-        <div className="relative size-40 shrink-0">
-          <ChartContainer config={config} className="aspect-square size-40">
-            <PieChart>
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    className="min-w-40"
-                    nameKey="key"
-                    hideLabel
-                    formatter={(value, _n, item) => <TooltipRow k={item.payload.key} label={item.payload.name} value={fmtFull(value, w.format)} />}
-                  />
-                }
-              />
-              <Pie data={items} dataKey="value" nameKey="key" innerRadius={54} outerRadius={76} paddingAngle={items.length > 1 ? 3 : 0} cornerRadius={4} strokeWidth={0}>
-                {items.map((x, i) => (
-                  <Cell key={x.key} fill={COLORS[i]} />
-                ))}
-              </Pie>
-            </PieChart>
-          </ChartContainer>
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-muted-foreground text-[11px]">Total</span>
-            <span className="text-base font-semibold tabular-nums">{fmtv(total, w.format)}</span>
-          </div>
-        </div>
-        {/* narrow: one list beside the donut; wide: tiles that fill the row */}
-        <ul className="w-full min-w-0 flex-1 divide-y @3xl:hidden">
-          {items.map((x, i) => (
-            <li key={x.key} className="flex items-center gap-2 py-2 text-sm first:pt-0 last:pb-0">
-              <span className="size-2 shrink-0 rounded-full" style={{ background: COLORS[i] }} />
-              <span className="min-w-0 flex-1 truncate">{x.name}</span>
-              <span className="font-medium tabular-nums">{fmtv(x.value, w.format)}</span>
-              <span className="text-muted-foreground w-11 text-right text-xs tabular-nums">{num((x.value / total) * 100)}%</span>
-            </li>
-          ))}
-        </ul>
-        <ul className="hidden w-full min-w-0 flex-1 flex-wrap gap-2 @3xl:flex">
-          {items.map((x, i) => {
-            const pct = (x.value / total) * 100
-            return (
-              <li key={x.key} className="bg-muted/40 flex min-w-0 flex-[1_1_190px] flex-col gap-1.5 rounded-lg border px-3 py-2.5">
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="size-2 shrink-0 rounded-full" style={{ background: COLORS[i] }} />
-                  <span className="text-muted-foreground min-w-0 flex-1 truncate">{x.name}</span>
-                  <span className="text-muted-foreground tabular-nums">{num(pct)}%</span>
-                </div>
-                <div className="text-base font-semibold tabular-nums">{fmtv(x.value, w.format)}</div>
-                <div className="bg-muted h-1 overflow-hidden rounded-full">
-                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: COLORS[i] }} />
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+    <div className="flex flex-col gap-5">
+      <div>
+        <div className="text-muted-foreground text-sm">Total</div>
+        <div className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(total, w.format)}</div>
       </div>
+      <CategoryBar values={pct} colors={SHARE_COLORS.slice(0, items.length)} showLabels={false} />
+      <ul className="grid grid-cols-2 gap-x-6 gap-y-3 @md/w:grid-cols-3 @3xl/w:grid-cols-4">
+        {items.map((x, i) => (
+          <li key={i} className="min-w-0">
+            <div className="text-base font-semibold tabular-nums">{num(pct[i])}%</div>
+            <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
+              <span className={cn("size-2.5 shrink-0 rounded-sm", getColorClassName(SHARE_COLORS[i], "bg"))} />
+              <span className="truncate">{x.name}</span>
+            </div>
+            <div className="text-muted-foreground/80 text-xs tabular-nums">{fmtv(x.value, w.format)}</div>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -538,30 +431,50 @@ function DonutBody({ w, d }: { w: Widget; d: WidgetData }) {
 
 function ProgressBody({ w, d }: { w: Widget; d: WidgetData }) {
   const [c0, c1, c2] = d.columns
+  const rows = d.rows.map((r) => {
+    const v = Number(r[c1])
+    const t = c2 ? Number(r[c2]) : null
+    return { name: fmtLabel(r[c0]), v, t, p: Math.max(0, t ? (v / t) * 100 : v) }
+  })
+  if (rows.length === 1) {
+    const r = rows[0]
+    return (
+      <div className="flex items-center justify-between gap-6">
+        <div className="min-w-0">
+          <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
+            <span className="size-2.5 rounded-sm bg-blue-500" /> {r.name}
+          </div>
+          <div className="text-2xl font-semibold tabular-nums">{num(r.p)}%</div>
+          {r.t ? (
+            <div className="text-muted-foreground text-sm tabular-nums">
+              {fmtv(r.v, w.format)} / {fmtv(r.t, w.format)}
+            </div>
+          ) : null}
+        </div>
+        <ProgressCircle value={Math.min(100, r.p)} radius={44} strokeWidth={8} variant={r.p >= 100 ? "success" : "default"}>
+          <span className="text-sm font-medium tabular-nums">{num(r.p, 0)}%</span>
+        </ProgressCircle>
+      </div>
+    )
+  }
   return (
     <ul className="flex flex-col gap-4">
-      {d.rows.map((r, i) => {
-        const v = Number(r[c1])
-        const t = c2 ? Number(r[c2]) : null
-        const p = Math.max(0, t ? (v / t) * 100 : v)
-        const over = p >= 100
-        return (
-          <li key={i} className="flex flex-col gap-1.5">
-            <div className="flex items-baseline gap-2 text-sm">
-              <span className="min-w-0 flex-1 truncate font-medium">{fmtLabel(r[c0])}</span>
-              {t ? (
-                <span className="text-muted-foreground hidden text-xs tabular-nums sm:inline">
-                  {fmtv(v, w.format)} / {fmtv(t, w.format)}
-                </span>
-              ) : null}
-              <span className={cn("w-12 text-right text-sm font-semibold tabular-nums", over && "text-success")}>{num(p, 0)}%</span>
-            </div>
-            <div className="bg-muted h-1.5 overflow-hidden rounded-full">
-              <div className="h-full rounded-full" style={{ width: `${Math.min(100, p)}%`, background: over ? "var(--chart-3)" : "var(--chart-1)" }} />
-            </div>
-          </li>
-        )
-      })}
+      {rows.map((r, i) => (
+        <li key={i} className="flex flex-col gap-1.5">
+          <div className="flex items-baseline gap-2 text-sm">
+            <span className="min-w-0 flex-1 truncate font-medium">{r.name}</span>
+            {r.t ? (
+              <span className="text-muted-foreground hidden text-xs tabular-nums sm:inline">
+                {fmtv(r.v, w.format)} / {fmtv(r.t, w.format)}
+              </span>
+            ) : null}
+            <span className={cn("w-12 text-right font-semibold tabular-nums", r.p >= 100 && "text-emerald-600 dark:text-emerald-500")}>{num(r.p, 0)}%</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-blue-100 dark:bg-blue-500/20">
+            <div className={cn("h-full rounded-full", r.p >= 100 ? "bg-emerald-500" : "bg-blue-500")} style={{ width: `${Math.min(100, r.p)}%` }} />
+          </div>
+        </li>
+      ))}
     </ul>
   )
 }
@@ -680,12 +593,10 @@ function WidgetSlot({ backend, dash, w, k, nonce, onAsk, className }: { backend:
   if (d && d.rows.length) {
     if (w.type === "line") {
       const m = lineModel(w, d)
-      aside = <Dots items={[...m.series.map((c, i) => ({ label: c.replace(/_/g, " "), color: COLORS[i], dashed: i > 0 })), ...(w.target != null ? [{ label: "Target", color: "var(--muted-foreground)" }] : [])]} />
       body = <LineBody m={m} />
     } else if (w.type === "bar") {
       if (isRank(d)) body = <RankBars w={w} d={d} />
       else {
-        aside = <Dots items={numericSeries(d).map((c, i) => ({ label: c.replace(/_/g, " "), color: COLORS[i] }))} />
         body = <ColumnBars w={w} d={d} />
       }
     } else if (w.type === "donut") body = <DonutBody w={w} d={d} />
