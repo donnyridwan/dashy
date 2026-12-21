@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useRef, type ReactNode } from "react"
 import { ArrowUpIcon, ChevronRightIcon, CircleCheckIcon, DatabaseIcon, SparklesIcon, XIcon } from "lucide-react"
 
-import { Badge } from "@/components/reui/badge"
+import { SourcePicker } from "@/components/dashy/source-picker"
 import { Button } from "@/components/ui/button"
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
-import type { Suggestion } from "@/lib/types"
+import type { Connection, Suggestion } from "@/lib/types"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -63,7 +63,10 @@ function Md({ text }: { text: string }) {
 
 interface Props {
   title: string
-  context: string[]
+  conns: Connection[]
+  /** the databases this chat may read; empty = all */
+  picked: string[]
+  onPicked: (ids: string[]) => void
   messages: Msg[]
   busy: boolean
   value: string
@@ -74,7 +77,7 @@ interface Props {
   className?: string
 }
 
-export function BuildPanel({ title, context, messages, busy, value, onValue, onSend, onPick, onClose, className }: Props) {
+export function BuildPanel({ title, conns, picked, onPicked, messages, busy, value, onValue, onSend, onPick, onClose, className }: Props) {
   const t = useT()
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -183,15 +186,7 @@ export function BuildPanel({ title, context, messages, busy, value, onValue, onS
           />
           <div className="flex items-center gap-2 pt-1">
             <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-              {context.length ? (
-                context.slice(0, 3).map((c) => (
-                  <Badge key={c} variant="outline" className="max-w-40 truncate">
-                    <DatabaseIcon /> {c}
-                  </Badge>
-                ))
-              ) : (
-                <span className="text-muted-foreground text-xs">{t("Belum ada sumber data", "No data source yet")}</span>
-              )}
+              <SourcePicker conns={conns} picked={picked} onChange={onPicked} compact />
             </div>
             <Button type="submit" size="icon" className="size-8 rounded-full" disabled={busy || !value.trim()} aria-label={t("Kirim", "Send")}>
               {busy ? <Spinner /> : <ArrowUpIcon />}

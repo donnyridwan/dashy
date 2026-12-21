@@ -183,13 +183,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const conns = await db().query("select id, name, kind, summary from dashy_connections order by created_at");
-    const known = new Set<string>(conns.rows.map((c) => c.id));
-    let context = conns.rowCount
-      ? "Connected databases:\n" + conns.rows.map((c) => `- ${c.id}: ${c.name} (${c.kind}, database ${c.summary.database})`).join("\n")
+    // The databases the user picked for this chat are the only ones it can read: the tools,
+    // the saved widgets and the context below all go through `known`. None picked means all.
+    const picked: string[] = Array.isArray(req.body?.connection_ids) ? req.body.connection_ids.filter((x: unknown) => isUuid(x)) : [];
+    const allowed = picked.length ? conns.rows.filter((c) => picked.includes(c.id)) : conns.rows;
+    if (picked.length && !allowed.length) throw new HttpError(400, "Sumber data yang dipilih sudah tidak ada. Pilih lagi.");
+    const known = new Set<string>(allowed.map((c) => c.id));
+    let context = allowed.length
+      ? (picked.length ? "Databases available in this chat (the user picked these; no other database can be read here):\n" : "Connected databases:\n") +
+        allowed.map((c) => `- ${c.id}: ${c.name} (${c.kind}, database ${c.summary.database})`).join("\n")
       : "No database is connected yet. Ask the user to add one under Koneksi data first.";
-    const only: string[] = Array.isArray(req.body?.connection_ids) ? req.body.connection_ids.filter((x: unknown) => isUuid(x) && known.has(x as string)) : [];
     if (req.body?.lang === "en") context += "\n\nThe user's interface is in English: reply in English, and write new dashboard titles, subtitles, notes and the app name in English.";
-    if (only.length && only.length < known.size) context += `\n\nFor this request the user picked only these connections; use them and no others: ${only.join(", ")}`;
     if (dashboardId) {
       const d = await db().query("select spec from dashy_dashboards where id = $1", [dashboardId]);
       if (d.rowCount) context += `\n\nThe user is looking at this saved dashboard; changes should update it:\n${clip(d.rows[0].spec, 30000)}`;
@@ -211,7 +215,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const runTool = async (name: string, input: Record<string, string>): Promise<string> => {
       const conn = () => {
-        if (!known.has(input.connection_id)) throw new HttpError(400, "connection_id tidak dikenal.");
+        if (!known.has(input.connection_id)) throw new HttpError(400, "This connection is not available in this chat; use one of the listed databases.");
         return loadConfig(input.connection_id);
       };
       switch (name) {

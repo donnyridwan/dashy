@@ -126,6 +126,13 @@ export function App() {
   const [messages, setMessages] = useState<Msg[]>([])
   const [prompt, setPrompt] = useState("")
   const [busy, setBusy] = useState(false)
+  // databases this chat may read (sent with every Build request; empty = all)
+  const [sessionConns, setSessionConnsState] = useState<string[]>([])
+  const scope = useRef<string[]>([])
+  const setSessionConns = useCallback((ids: string[]) => {
+    scope.current = ids
+    setSessionConnsState(ids)
+  }, [])
   const [undoAsk, setUndoAsk] = useState(false)
   const chatId = useRef<string | null>(null)
   const pending = useRef<{ text: string; connIds: string[] } | null>(null)
@@ -212,7 +219,8 @@ export function App() {
       let next: Msg
       try {
         const r = await backend.suggest()
-        const cs = r.connections.filter((c) => !used || used.has(c.id) || backend.mode === "demo")
+        const only = scope.current
+        const cs = r.connections.filter((c) => (only.length ? only.includes(c.id) : !used || used.has(c.id) || backend.mode === "demo"))
         const key = d ? "add" : "new"
         const picks: { label: string; prompt: string; from: string }[] = []
         for (let k = 0; k < 4; k++) for (const c of cs) if (c[key][k] && picks.length < 4) picks.push({ ...c[key][k], from: c.name })
@@ -244,6 +252,8 @@ export function App() {
         setDash((prev) => {
           if (prev?.id !== r.dashboard.id) {
             chatId.current = r.chat_id
+            // a dashboard's chat starts with the databases its widgets read
+            setSessionConns([...new Set(r.dashboard.spec.sections.flatMap((s) => s.widgets.map((w) => w.connection_id)))])
             void resetChat(r.dashboard)
           }
           return r.dashboard
@@ -262,8 +272,9 @@ export function App() {
     if (view.kind === "new" && backend) {
       chatId.current = null
       setPanel(true)
-      void resetChat(null)
       const p = pending.current
+      setSessionConns(p?.connIds ?? [])
+      void resetChat(null)
       if (p) {
         pending.current = null
         void send(p.text, p.connIds)
@@ -315,7 +326,7 @@ export function App() {
           chat_id: chatId.current,
           dashboard_id: view.kind === "dash" ? (dash?.id ?? null) : null,
           app_id: view.kind === "dash" ? (appOfDash?.id ?? null) : view.kind === "new" ? view.appId : null,
-          ...(connectionIds?.length ? { connection_ids: connectionIds } : {}),
+          connection_ids: connectionIds ?? sessionConns,
           lang: getLang(),
         },
         (ev) => {
@@ -412,7 +423,9 @@ export function App() {
   const panelEl = (
     <BuildPanel
       title={panelTitle}
-      context={conns.map((c) => c.name)}
+      conns={conns}
+      picked={sessionConns}
+      onPicked={setSessionConns}
       messages={messages}
       busy={busy}
       value={prompt}
