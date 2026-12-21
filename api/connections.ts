@@ -90,6 +90,15 @@ export default route({
     return { connection: r.rows[0], warnings };
   },
 
+  // Rename: only Dashy's own label for the connection; the database itself is untouched.
+  PATCH: async (req) => {
+    if (!isUuid(req.query.id)) throw new HttpError(400, "id tidak valid.");
+    const name = str(req.body?.name, "Nama", 80);
+    const r = await db().query("update dashy_connections set name = $2 where id = $1 returning id, name, kind, summary, created_at", [req.query.id, name]);
+    if (!r.rowCount) throw new HttpError(404, "Koneksi tidak ditemukan.");
+    return { connection: r.rows[0] };
+  },
+
   DELETE: async (req) => {
     if (!isUuid(req.query.id)) throw new HttpError(400, "id tidak valid.");
     await db().query("delete from dashy_connections where id = $1", [req.query.id]);

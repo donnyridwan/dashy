@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ChevronDownIcon, DatabaseIcon, PlugIcon, TrashIcon } from "lucide-react"
+import { ChevronDownIcon, DatabaseIcon, PencilIcon, PlugIcon, TrashIcon } from "lucide-react"
 
 import { Badge } from "@/components/reui/badge"
 import {
@@ -82,6 +82,7 @@ export function ConnectionsView({
   const [err, setErr] = useState("")
   const [busy, setBusy] = useState(false)
   const [del, setDel] = useState<Connection | null>(null)
+  const [edit, setEdit] = useState<{ id: string; name: string } | null>(null)
   const t = useT()
 
   const set = (k: keyof NewConnection | "url", v: string) => setForm((f) => (f ? { ...f, [k]: v } : f))
@@ -124,6 +125,25 @@ export function ConnectionsView({
     }
   }
 
+  // renames Dashy's label only; the database keeps its own name
+  async function rename() {
+    if (!edit) return
+    const name = edit.name.trim()
+    const old = connections.find((c) => c.id === edit.id)
+    if (!name || name === old?.name) return setEdit(null)
+    setBusy(true)
+    try {
+      await backend.renameConnection(edit.id, name)
+      setEdit(null)
+      await onChanged()
+      toast(t("Nama koneksi diganti", "Connection renamed"))
+    } catch (e) {
+      toast((e as Error).message, "error")
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function remove() {
     if (!del) return
     setBusy(true)
@@ -158,7 +178,33 @@ export function ConnectionsView({
                     <DatabaseIcon />
                   </IconTile>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{c.name}</div>
+                    {edit?.id === c.id ? (
+                      <Input
+                        autoFocus
+                        value={edit.name}
+                        maxLength={80}
+                        disabled={busy}
+                        onChange={(e) => setEdit({ id: c.id, name: e.target.value })}
+                        onFocus={(e) => e.target.select()}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void rename()
+                          if (e.key === "Escape") setEdit(null)
+                        }}
+                        onBlur={() => void rename()}
+                        aria-label={t("Nama tampilan koneksi", "Connection display name")}
+                        className="h-7 max-w-sm text-sm"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setEdit({ id: c.id, name: c.name })}
+                        className="group/name hover:text-foreground flex max-w-full items-center gap-1.5 text-left text-sm font-medium"
+                        title={t("Ganti nama tampilan", "Rename")}
+                      >
+                        <span className="truncate">{c.name}</span>
+                        <PencilIcon className="text-muted-foreground size-3.5 shrink-0 opacity-0 transition-opacity group-hover/name:opacity-100 group-focus-visible/name:opacity-100" />
+                      </button>
+                    )}
                     <div className="text-muted-foreground truncate text-xs">
                       {LABEL[c.kind] ?? c.kind} · {c.summary.user}@{c.summary.host} / {c.summary.database}
                     </div>
@@ -166,6 +212,9 @@ export function ConnectionsView({
                   <Badge variant="success-light" size="sm" className="hidden sm:inline-flex">
                     {t("Tersambung", "Connected")}
                   </Badge>
+                  <Button variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={() => setEdit({ id: c.id, name: c.name })} aria-label={t(`Ganti nama ${c.name}`, `Rename ${c.name}`)}>
+                    <PencilIcon />
+                  </Button>
                   <Button variant="outline" size="sm" onClick={() => setDel(c)}>
                     <TrashIcon /> <span className="hidden sm:inline">{t("Hapus", "Delete")}</span>
                   </Button>

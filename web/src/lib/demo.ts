@@ -253,6 +253,7 @@ export const demoBackend: Backend = {
     ]),
   addConnection: readOnly,
   deleteConnection: readOnly,
+  renameConnection: readOnly,
   suggest: () =>
     wait({
       connections: [

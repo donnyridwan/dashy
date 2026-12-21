@@ -37,6 +37,7 @@ export interface Backend {
   connections(): Promise<Connection[]>
   addConnection(c: NewConnection): Promise<{ warnings: string[] }>
   deleteConnection(id: string): Promise<void>
+  renameConnection(id: string, name: string): Promise<void>
   suggest(): Promise<SuggestResult>
   build(
     body: { message: string; chat_id: string | null; dashboard_id: string | null; app_id: string | null; connection_ids?: string[]; lang?: "id" | "en" },
@@ -71,6 +72,7 @@ export const liveBackend: Backend = {
   connections: async () => (await call<{ connections: Connection[] }>("connections")).connections,
   addConnection: (c) => call("connections", body("POST", { ...c, lang: getLang() })),
   deleteConnection: async (id) => void (await call("connections?id=" + id, body("DELETE"))),
+  renameConnection: async (id, name) => void (await call("connections?id=" + id, body("PATCH", { name }))),
   suggest: () => call("suggest"),
   async build(payload, onEvent) {
     const r = await fetch("api/build", {
