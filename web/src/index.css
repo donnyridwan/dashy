@@ -166,26 +166,26 @@
     @apply font-sans;
     }
 }
-/* Dashy chart palette: one blue family plus distinct accents, no warm tint. */
+/* Dashy chart tokens (app tiles, chart.tsx): the same soft palette as the Tremor hues below. */
 :root {
-  --chart-1: oklch(0.55 0.2 262);
-  --chart-2: oklch(0.72 0.12 245);
-  --chart-3: oklch(0.66 0.14 170);
-  --chart-4: oklch(0.76 0.14 75);
-  --chart-5: oklch(0.68 0.17 15);
-  --chart-6: oklch(0.6 0.16 300);
-  --chart-7: oklch(0.7 0.02 260);
-  --chart-8: oklch(0.82 0.01 260);
+  --chart-1: #547ecd;
+  --chart-2: #dc9064;
+  --chart-3: #00856e;
+  --chart-4: #d5b360;
+  --chart-5: #d27995;
+  --chart-6: #8569b4;
+  --chart-7: #a3a39e;
+  --chart-8: #cfcfca;
 }
 .dark {
-  --chart-1: oklch(0.66 0.18 262);
-  --chart-2: oklch(0.78 0.1 245);
-  --chart-3: oklch(0.72 0.13 170);
-  --chart-4: oklch(0.8 0.13 75);
-  --chart-5: oklch(0.72 0.16 15);
-  --chart-6: oklch(0.7 0.15 300);
-  --chart-7: oklch(0.6 0.02 260);
-  --chart-8: oklch(0.45 0.01 260);
+  --chart-1: #638bd5;
+  --chart-2: #d5895e;
+  --chart-3: #007f68;
+  --chart-4: #ba9a4b;
+  --chart-5: #d6809c;
+  --chart-6: #7d5fad;
+  --chart-7: #6f6f6b;
+  --chart-8: #4a4a47;
 }
 
 /* Active nav item: a quiet grey fill, no raised pill. */
@@ -195,31 +195,40 @@
   font-weight: 500;
 }
 
-/* Chart hues: the validated categorical palette (brand blue first), stepped separately for dark.
-   Tremor colours its marks with Tailwind palette classes, so the steps it uses are re-pointed here. */
+/* Chart hues: a soft, Midday-like categorical palette (brand blue first), validated for colour-vision
+   deficiency in both modes and stepped separately for dark. Tremor colours its marks with Tailwind
+   palette classes, so the steps it uses are re-pointed here. */
 :root {
-  --color-blue-500: #2f6bff;
-  --color-blue-400: #2f6bff;
-  --color-orange-500: #f47230;
-  --color-orange-400: #f47230;
-  --color-emerald-500: #00b894;
-  --color-amber-500: #f2a600;
-  --color-pink-500: #ee7fac;
-  --color-violet-500: #6a4ce2;
-  --color-rose-600: #ec4647;
-  --color-rose-500: #ec4647;
+  --color-blue-500: #547ecd;
+  --color-blue-400: #547ecd;
+  --color-blue-300: #c5d2ef;
+  --color-blue-200: #dde5f6;
+  --color-orange-500: #dc9064;
+  --color-orange-400: #dc9064;
+  --color-emerald-500: #00856e;
+  --color-emerald-200: #cfe6df;
+  --color-amber-500: #d5b360;
+  --color-pink-500: #d27995;
+  --color-violet-500: #8569b4;
+  --color-red-500: #c96a64;
+  --color-red-200: #f2d9d6;
+  --color-rose-600: #bd615b;
+  --color-rose-500: #bd615b;
 }
 .dark {
-  --color-blue-500: #5b8cff;
-  --color-blue-400: #5b8cff;
-  --color-orange-500: #e76624;
-  --color-orange-400: #e76624;
-  --color-emerald-500: #00a888;
-  --color-amber-500: #d28e05;
-  --color-pink-500: #e24d8b;
-  --color-violet-500: #9887ef;
-  --color-rose-600: #eb6263;
-  --color-rose-500: #eb6263;
+  --color-blue-500: #638bd5;
+  --color-blue-400: #638bd5;
+  --color-blue-800: #2c3b5c;
+  --color-blue-900: #1f2a42;
+  --color-orange-500: #d5895e;
+  --color-orange-400: #d5895e;
+  --color-emerald-500: #007f68;
+  --color-amber-500: #ba9a4b;
+  --color-pink-500: #d6809c;
+  --color-violet-500: #7d5fad;
+  --color-red-500: #cf756e;
+  --color-rose-600: #cf756e;
+  --color-rose-500: #cf756e;
 }
 
 /* Midday-style plot: dashed, recessive grid lines. */

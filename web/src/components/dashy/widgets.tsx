@@ -291,7 +291,7 @@ function StatsStrip({ backend, dash, items, nonce, onAsk }: { backend: Backend; 
 
 type TremorColor = AvailableChartColorsKeys
 type OnPick = (row: number, metric?: string) => void
-const SERIES_COLORS: TremorColor[] = ["blue", "orange", "emerald", "amber", "pink", "violet", "rose", "gray"]
+const SERIES_COLORS: TremorColor[] = ["blue", "orange", "emerald", "amber", "pink", "violet", "gray"]
 const seriesColors = (n: number): TremorColor[] => (n === 2 ? ["blue", "gray"] : SERIES_COLORS.slice(0, n))
 const label = (c: string) => c.replace(/_/g, " ")
 const yWidth = (labels: string[]) => Math.min(104, Math.max(36, Math.max(...labels.map((l) => l.length)) * 7.6 + 18))
@@ -471,7 +471,7 @@ function DivergingBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnP
 
 /* ------------------------------------------------------------------ shares: donut (CategoryBar) and pie (DonutChart) */
 
-const SHARE_COLORS: TremorColor[] = ["blue", "orange", "emerald", "amber", "pink", "violet", "rose", "gray"]
+const SHARE_COLORS: TremorColor[] = ["blue", "orange", "emerald", "amber", "pink", "violet", "gray"]
 
 function shareModel(d: WidgetData) {
   const items = d.rows.slice(0, 8).map((r) => ({ name: fmtLabel(r[d.columns[0]]), value: Math.max(0, Number(r[d.columns[1]]) || 0) }))
