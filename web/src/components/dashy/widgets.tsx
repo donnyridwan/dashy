@@ -480,17 +480,16 @@ function shareModel(d: WidgetData) {
 }
 
 function ShareLegend({ w, m, onPick, className }: { w: Widget; m: ReturnType<typeof shareModel>; onPick: OnPick; className?: string }) {
+  // One row per slice: swatch and name on the left, value and share right-aligned.
   return (
-    <ul className={cn("grid gap-x-6 gap-y-1", className)}>
+    <ul className={cn("grid gap-x-8", className)}>
       {m.items.map((x, i) => (
-        <li key={i} className="min-w-0">
-          <button type="button" onClick={() => onPick(i)} className="hover:bg-muted/60 -mx-2 w-[calc(100%+1rem)] rounded-md px-2 py-1.5 text-left transition-colors">
-            <div className="text-base font-semibold tabular-nums">{num(m.pct[i])}%</div>
-            <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
-              <span className={cn("size-2.5 shrink-0 rounded-sm", getColorClassName(SHARE_COLORS[i], "bg"))} />
-              <span className="truncate">{x.name}</span>
-            </div>
-            <div className="text-muted-foreground/80 text-xs tabular-nums">{fmtv(x.value, w.format)}</div>
+        <li key={i} className="min-w-0 border-b border-dashed last:border-b-0">
+          <button type="button" onClick={() => onPick(i)} className="hover:bg-muted/60 -mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-2 text-left text-sm transition-colors">
+            <span className={cn("size-2.5 shrink-0 rounded-sm", getColorClassName(SHARE_COLORS[i], "bg"))} />
+            <span className="min-w-0 flex-1 truncate">{x.name}</span>
+            <span className="text-muted-foreground shrink-0 tabular-nums">{fmtv(x.value, w.format)}</span>
+            <span className="w-14 shrink-0 text-right font-medium tabular-nums">{num(m.pct[i])}%</span>
           </button>
         </li>
       ))}
@@ -507,7 +506,7 @@ function DonutBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick 
         <div className="font-serif text-[1.85rem] leading-none font-normal tracking-tight tabular-nums">{fmtv(m.total, w.format)}</div>
       </div>
       <CategoryBar values={m.pct} colors={SHARE_COLORS.slice(0, m.items.length)} showLabels={false} />
-      <ShareLegend w={w} m={m} onPick={onPick} className="grid-cols-2 @md/w:grid-cols-3 @3xl/w:grid-cols-4" />
+      <ShareLegend w={w} m={m} onPick={onPick} className="grid-cols-1 @3xl/w:grid-cols-2" />
     </div>
   )
 }
@@ -531,7 +530,7 @@ function PieBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick })
           if (i >= 0) onPick(i)
         }}
       />
-      <ShareLegend w={w} m={m} onPick={onPick} className="w-full grid-cols-2 @3xl/w:grid-cols-3" />
+      <ShareLegend w={w} m={m} onPick={onPick} className="w-full grid-cols-1" />
     </div>
   )
 }
@@ -631,7 +630,7 @@ function SparkBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick 
 const TRACK_BG = {
   "success-light": "bg-emerald-500 dark:bg-emerald-500",
   "info-light": "bg-blue-500 dark:bg-blue-500",
-  "warning-light": "bg-amber-400 dark:bg-amber-500",
+  "warning-light": "bg-amber-500 dark:bg-amber-500",
   "destructive-light": "bg-red-500 dark:bg-red-500",
 } as const
 
