@@ -60,11 +60,15 @@ export function Home({ backend, apps, conns, onStart, appId }: Props) {
     <div className="relative -m-3 flex flex-1 flex-col md:-m-4">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-80 opacity-70 dark:opacity-40"
-        style={{ background: "radial-gradient(60% 100% at 50% 0%, color-mix(in oklch, var(--chart-2) 22%, transparent), transparent 70%)" }}
+        className="pointer-events-none absolute inset-x-0 top-0 h-96 opacity-60 dark:opacity-40"
+        style={{
+          backgroundImage: "radial-gradient(color-mix(in oklch, var(--foreground) 22%, transparent) 1px, transparent 1px)",
+          backgroundSize: "14px 14px",
+          maskImage: "radial-gradient(70% 90% at 50% 0%, black, transparent 75%)",
+        }}
       />
       <div className="relative mx-auto my-auto flex w-full max-w-3xl flex-col items-center px-4 py-12 text-center md:pb-24">
-        <h1 className="text-3xl font-semibold tracking-tight text-balance md:text-5xl">{t("Mau bikin dashboard apa?", "What do you want to build?")}</h1>
+        <h1 className="font-serif text-4xl font-normal tracking-tight text-balance md:text-6xl">{t("Mau bikin dashboard apa?", "What do you want to build?")}</h1>
         <p className="text-muted-foreground mt-3 max-w-xl text-base text-balance">
           {t(
             "Ceritakan dashboard yang kamu mau, atau tanyakan sesuatu soal datamu. Dashy menyusunnya dari koneksi datamu.",

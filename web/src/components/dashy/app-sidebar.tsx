@@ -153,15 +153,20 @@ export function AppSidebar({ mode, apps, dashboards, connections, route, current
   }
 
   return (
-    <Sidebar variant="floating">
+    <Sidebar variant="sidebar">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <a href="#" onClick={close}>
-                <span className="bg-foreground text-background flex size-8 items-center justify-center rounded-lg text-sm font-semibold">D</span>
+                <span className="flex size-8 shrink-0" aria-hidden="true"><svg viewBox="0 0 32 32" className="size-8!">
+                  <rect width="32" height="32" rx="8" className="fill-foreground" />
+                  <rect x="8" y="16" width="4" height="8" rx="1.5" className="fill-background" />
+                  <rect x="14" y="11" width="4" height="13" rx="1.5" className="fill-background" />
+                  <rect x="20" y="7" width="4" height="17" rx="1.5" fill="#6d8cff" />
+                </svg></span>
                 <span className="grid min-w-0 flex-1 text-left leading-tight">
-                  <span className="truncate text-sm font-semibold">Dashy</span>
+                  <span className="truncate font-serif text-lg leading-none">Dashy</span>
                   <span className="text-sidebar-foreground/70 truncate text-xs">{mode === "live" ? "Workspace Donny" : t("Demo · data contoh", "Demo · sample data")}</span>
                 </span>
               </a>

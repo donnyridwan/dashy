@@ -2,12 +2,16 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/newsreader";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Geist Variable', sans-serif;
+    --font-serif: 'Newsreader Variable', Georgia, serif;
+    --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -25,6 +29,7 @@
     --color-chart-2: var(--chart-2);
     --color-chart-1: var(--chart-1);
     --color-ring: var(--ring);
+    --color-brand: var(--brand);
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
@@ -61,38 +66,40 @@
 }
 
 :root {
+    /* Paper and ink, matching the landing page; one brand blue for focus and selection. */
     --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
+    --foreground: oklch(0.18 0 0);
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
+    --card-foreground: oklch(0.18 0 0);
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.18 0 0);
+    --primary: oklch(0.18 0 0);
+    --primary-foreground: oklch(0.985 0.003 85);
+    --secondary: oklch(0.965 0.002 85);
+    --secondary-foreground: oklch(0.18 0 0);
+    --muted: oklch(0.965 0.002 85);
+    --muted-foreground: oklch(0.5 0.006 85);
+    --accent: oklch(0.955 0.002 85);
+    --accent-foreground: oklch(0.18 0 0);
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --border: oklch(0.915 0.003 85);
+    --input: oklch(0.88 0.006 85);
+    --ring: oklch(0.57 0.21 263);
+    --brand: oklch(0.57 0.21 263);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
+    --radius: 0.25rem;
+    --sidebar: oklch(1 0 0);
+    --sidebar-foreground: oklch(0.18 0 0);
+    --sidebar-primary: oklch(0.18 0 0);
     --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar-accent: oklch(0.955 0.002 85);
+    --sidebar-accent-foreground: oklch(0.18 0 0);
+    --sidebar-border: oklch(0.915 0.003 85);
+    --sidebar-ring: oklch(0.57 0.21 263);
     --destructive-foreground: var(--color-red-800);
     --success: var(--color-emerald-500);
     --success-foreground: var(--color-emerald-900);
@@ -105,37 +112,38 @@
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    --background: oklch(0.15 0 0);
+    --foreground: oklch(0.96 0.003 85);
+    --card: oklch(0.15 0 0);
+    --card-foreground: oklch(0.96 0.003 85);
+    --popover: oklch(0.2 0 0);
+    --popover-foreground: oklch(0.96 0.003 85);
+    --primary: oklch(0.96 0.003 85);
+    --primary-foreground: oklch(0.18 0 0);
+    --secondary: oklch(0.24 0 0);
+    --secondary-foreground: oklch(0.96 0 0);
+    --muted: oklch(0.24 0 0);
+    --muted-foreground: oklch(0.7 0.005 85);
+    --accent: oklch(0.25 0 0);
+    --accent-foreground: oklch(0.96 0 0);
     --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --border: oklch(1 0 0 / 11%);
+    --input: oklch(1 0 0 / 16%);
+    --ring: oklch(0.68 0.17 263);
+    --brand: oklch(0.68 0.17 263);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar: oklch(0.15 0 0);
+    --sidebar-foreground: oklch(0.96 0.003 85);
+    --sidebar-primary: oklch(0.68 0.17 263);
     --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.24 0 0);
+    --sidebar-accent-foreground: oklch(0.96 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --sidebar-ring: oklch(0.68 0.17 263);
     --destructive-foreground: var(--color-red-600);
     --success: var(--color-emerald-500);
     --success-foreground: var(--color-emerald-600);
@@ -180,11 +188,39 @@
   --chart-8: oklch(0.45 0.01 260);
 }
 
-/* ReUI app-shell feel: the active nav item is a raised white pill on the muted rail. */
+/* Active nav item: a quiet grey fill, no raised pill. */
 [data-sidebar="menu-button"][data-active="true"],
 [data-sidebar="menu-sub-button"][data-active="true"] {
-  background: var(--background);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
-  outline: 1px solid var(--border);
-  outline-offset: -1px;
+  background: var(--sidebar-accent);
+  font-weight: 500;
 }
+
+/* Chart hues: the validated categorical palette (brand blue first), stepped separately for dark.
+   Tremor colours its marks with Tailwind palette classes, so the steps it uses are re-pointed here. */
+:root {
+  --color-blue-500: #2f6bff;
+  --color-blue-400: #2f6bff;
+  --color-orange-500: #f47230;
+  --color-orange-400: #f47230;
+  --color-emerald-500: #00b894;
+  --color-amber-500: #f2a600;
+  --color-pink-500: #ee7fac;
+  --color-violet-500: #6a4ce2;
+  --color-rose-600: #ec4647;
+  --color-rose-500: #ec4647;
+}
+.dark {
+  --color-blue-500: #5b8cff;
+  --color-blue-400: #5b8cff;
+  --color-orange-500: #e76624;
+  --color-orange-400: #e76624;
+  --color-emerald-500: #00a888;
+  --color-amber-500: #d28e05;
+  --color-pink-500: #e24d8b;
+  --color-violet-500: #9887ef;
+  --color-rose-600: #eb6263;
+  --color-rose-500: #eb6263;
+}
+
+/* Midday-style plot: dashed, recessive grid lines. */
+.recharts-cartesian-grid line { stroke-dasharray: 3 4; }

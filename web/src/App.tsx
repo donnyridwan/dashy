@@ -568,7 +568,7 @@ export function App() {
 
         {wide ? (
           panel ? (
-            <aside className="bg-background sticky top-2 m-2 ml-0 h-[calc(100svh-1rem)] w-[380px] shrink-0 overflow-hidden rounded-xl border shadow-sm" aria-label="Build">
+            <aside className="bg-background sticky top-0 h-svh w-[380px] shrink-0 overflow-hidden border-l" aria-label="Build">
               {panelEl}
             </aside>
           ) : null

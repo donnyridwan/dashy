@@ -177,7 +177,7 @@ function WidgetFrame({
   else if (load.state === "error") body = <Empty tone="error">{tr("Query gagal:", "Query failed:")} {load.message}</Empty>
   else if (!ok) body = <Empty>{tr("Query berjalan, tapi tidak ada baris untuk ditampilkan.", "The query ran but returned no rows to show.")}</Empty>
   return (
-    <Frame spacing="sm" className={cn("@container/w min-w-0", className)}>
+    <Frame spacing="sm" dense className={cn("bg-card @container/w min-w-0", className)}>
       <FrameHeader className="min-h-10 flex-row items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <FrameTitle className="truncate font-medium">{w.title}</FrameTitle>
@@ -249,7 +249,7 @@ function StatCell({ backend, dash, w, k, nonce, onAsk }: { backend: Backend; das
         <Info text={w.subtitle} />
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-foreground text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
+        <span className="text-foreground font-serif text-[1.85rem] leading-none font-normal tracking-tight tabular-nums">{value}</span>
         {delta}
       </div>
       {note ? <span className="text-muted-foreground line-clamp-1 text-xs">{note}</span> : null}
@@ -263,7 +263,7 @@ function StatsStrip({ backend, dash, items, nonce, onAsk }: { backend: Backend; 
   const n = items.length
   const cols = n <= 4 ? n : n === 5 ? 5 : n === 6 ? 3 : 4
   return (
-    <Frame spacing="sm">
+    <Frame spacing="sm" dense className="bg-card">
       <FramePanel className="p-0">
         <div
           className={cn(
@@ -291,7 +291,7 @@ function StatsStrip({ backend, dash, items, nonce, onAsk }: { backend: Backend; 
 
 type TremorColor = AvailableChartColorsKeys
 type OnPick = (row: number, metric?: string) => void
-const SERIES_COLORS: TremorColor[] = ["blue", "emerald", "violet", "amber", "cyan", "pink", "indigo", "gray"]
+const SERIES_COLORS: TremorColor[] = ["blue", "orange", "emerald", "amber", "pink", "violet", "rose", "gray"]
 const seriesColors = (n: number): TremorColor[] => (n === 2 ? ["blue", "gray"] : SERIES_COLORS.slice(0, n))
 const label = (c: string) => c.replace(/_/g, " ")
 const yWidth = (labels: string[]) => Math.min(104, Math.max(36, Math.max(...labels.map((l) => l.length)) * 7.6 + 18))
@@ -319,7 +319,7 @@ function Headline({ w, values, name }: { w: Widget; values: number[]; name: stri
   const change = prev ? ((last - prev) / Math.abs(prev)) * 100 : null
   return (
     <div className="flex flex-wrap items-baseline gap-x-2">
-      <span className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(last, w.format)}</span>
+      <span className="font-serif text-[1.85rem] leading-none font-normal tracking-tight tabular-nums">{fmtv(last, w.format)}</span>
       {change != null && Number.isFinite(change) ? (
         <span className={cn("text-sm font-medium tabular-nums", change >= 0 ? "text-emerald-700 dark:text-emerald-500" : "text-red-700 dark:text-red-500")}>
           {change >= 0 ? "+" : ""}
@@ -448,7 +448,7 @@ function DivergingBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnP
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className={cn("text-2xl font-semibold tracking-tight tabular-nums", total < 0 && "text-red-700 dark:text-red-500")}>{fmtv(total, w.format)}</span>
+        <span className={cn("font-serif text-[1.85rem] leading-none font-normal tracking-tight tabular-nums", total < 0 && "text-red-700 dark:text-red-500")}>{fmtv(total, w.format)}</span>
         <span className="text-muted-foreground text-sm">
           {tr("total", "total")} · {pos} {tr("positif", "positive")}, {vals.length - pos} {tr("negatif", "negative")}
         </span>
@@ -471,7 +471,7 @@ function DivergingBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnP
 
 /* ------------------------------------------------------------------ shares: donut (CategoryBar) and pie (DonutChart) */
 
-const SHARE_COLORS: TremorColor[] = ["blue", "emerald", "violet", "amber", "cyan", "pink", "indigo", "gray"]
+const SHARE_COLORS: TremorColor[] = ["blue", "orange", "emerald", "amber", "pink", "violet", "rose", "gray"]
 
 function shareModel(d: WidgetData) {
   const items = d.rows.slice(0, 8).map((r) => ({ name: fmtLabel(r[d.columns[0]]), value: Math.max(0, Number(r[d.columns[1]]) || 0) }))
@@ -504,7 +504,7 @@ function DonutBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPick 
     <div className="flex flex-col gap-5">
       <div>
         <div className="text-muted-foreground text-sm">Total</div>
-        <div className="text-2xl font-semibold tracking-tight tabular-nums">{fmtv(m.total, w.format)}</div>
+        <div className="font-serif text-[1.85rem] leading-none font-normal tracking-tight tabular-nums">{fmtv(m.total, w.format)}</div>
       </div>
       <CategoryBar values={m.pct} colors={SHARE_COLORS.slice(0, m.items.length)} showLabels={false} />
       <ShareLegend w={w} m={m} onPick={onPick} className="grid-cols-2 @md/w:grid-cols-3 @3xl/w:grid-cols-4" />
@@ -553,7 +553,7 @@ function ProgressBody({ w, d, onPick }: { w: Widget; d: WidgetData; onPick: OnPi
           <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
             <span className="size-2.5 rounded-sm bg-blue-500" /> {r.name}
           </div>
-          <div className="text-2xl font-semibold tabular-nums">{num(r.p)}%</div>
+          <div className="font-serif text-[1.85rem] leading-none font-normal tracking-tight tabular-nums">{num(r.p)}%</div>
           {r.t ? (
             <div className="text-muted-foreground text-sm tabular-nums">
               {fmtv(r.v, w.format)} / {fmtv(r.t, w.format)}
@@ -645,7 +645,7 @@ function TrackerBody({ d, onPick }: { d: WidgetData; onPick: OnPick }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-2xl font-semibold tracking-tight tabular-nums">{num((good / d.rows.length) * 100)}%</span>
+        <span className="font-serif text-[1.85rem] leading-none font-normal tracking-tight tabular-nums">{num((good / d.rows.length) * 100)}%</span>
         <span className="text-muted-foreground text-sm">
           {good} {tr("dari", "of")} {d.rows.length} {tr("baik", "good")}
         </span>
