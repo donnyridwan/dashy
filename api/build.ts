@@ -170,6 +170,37 @@ const clip = (v: unknown, n = 20000) => {
   return s.length > n ? s.slice(0, n) + "…(dipotong)" : s;
 };
 
+/**
+ * Every assistant tool_use must be answered by a tool_result in the very next user message, or
+ * the API rejects the whole chat with a 400. A turn cut short (max_tokens, refusal) can leave a
+ * tool_use unanswered; this fills in an error result for each one so the chat stays usable.
+ */
+function repairToolPairs(messages: Anthropic.Beta.BetaMessageParam[]): Anthropic.Beta.BetaMessageParam[] {
+  const out: Anthropic.Beta.BetaMessageParam[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    out.push(m);
+    if (m.role !== "assistant" || !Array.isArray(m.content)) continue;
+    const ids = m.content.filter((b) => b.type === "tool_use").map((b) => (b as Anthropic.Beta.BetaToolUseBlockParam).id);
+    if (!ids.length) continue;
+    const next = messages[i + 1];
+    const nextBlocks = next?.role === "user" ? (typeof next.content === "string" ? [{ type: "text" as const, text: next.content }] : next.content) : null;
+    const answered = new Set((nextBlocks ?? []).filter((b) => b.type === "tool_result").map((b) => (b as Anthropic.Beta.BetaToolResultBlockParam).tool_use_id));
+    const missing: Anthropic.Beta.BetaToolResultBlockParam[] = ids
+      .filter((id) => !answered.has(id))
+      .map((id) => ({ type: "tool_result", tool_use_id: id, content: "Not run: the previous answer was cut off before this tool call finished.", is_error: true }));
+    if (!missing.length) continue;
+    if (nextBlocks) {
+      // tool results go first in the user message that follows
+      const results = nextBlocks.filter((b) => b.type === "tool_result");
+      const rest = nextBlocks.filter((b) => b.type !== "tool_result");
+      out.push({ role: "user", content: [...results, ...missing, ...rest] });
+      i++;
+    } else out.push({ role: "user", content: missing });
+  }
+  return out;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return res.status(405).json({ error: "Metode tidak didukung." });
   try {
@@ -192,7 +223,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (chatId) {
       const r = await db().query("select messages, dashboard_id from dashy_chats where id = $1", [chatId]);
       if (r.rowCount) {
-        history = r.rows[0].messages;
+        history = repairToolPairs(r.rows[0].messages);
         dashboardId = dashboardId || r.rows[0].dashboard_id;
       } else chatId = null;
     }
@@ -347,7 +378,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (turn === MAX_TURNS - 1) emit({ type: "error", message: "Build berhenti setelah terlalu banyak langkah. Kirim pesan lagi untuk melanjutkan." });
     }
 
-    await db().query("update dashy_chats set messages = $2, updated_at = now() where id = $1", [chatId, JSON.stringify(messages)]);
+    await db().query("update dashy_chats set messages = $2, updated_at = now() where id = $1", [chatId, JSON.stringify(repairToolPairs(messages))]);
     emit({ type: "done", dashboard_id: dashboardId });
     res.end();
   } catch (e) {
