@@ -11,6 +11,8 @@ import type { QueryResult } from "./_lib/userdb";
 
 const MODEL = "claude-opus-5-5";
 const MAX_TURNS = 24;
+/** Start no new model call after this long, so the function ends cleanly before Vercel's 300s cut-off. */
+const TIME_BUDGET_MS = 200_000;
 const LIMIT_PER_DAY = Number(process.env.DASHY_BUILD_LIMIT_PER_DAY || 50);
 
 const client = new Anthropic();
@@ -203,6 +205,7 @@ function repairToolPairs(messages: Anthropic.Beta.BetaMessageParam[]): Anthropic
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") return res.status(405).json({ error: "Metode tidak didukung." });
+  let beat: ReturnType<typeof setInterval> | undefined;
   try {
     await init();
     if (!process.env.ANTHROPIC_API_KEY) throw new HttpError(503, "ANTHROPIC_API_KEY belum diisi di Vercel.");
@@ -253,6 +256,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader("Cache-Control", "no-store");
     const emit = (e: Record<string, unknown>) => res.write(JSON.stringify(e) + "\n");
     emit({ type: "chat", chat_id: chatId });
+    const en = req.body?.lang === "en";
+    const started = Date.now();
+    // A model call can run for a minute or two without output. Some networks (office proxies,
+    // antivirus HTTPS scanning) drop a response that goes quiet that long, which the browser
+    // reports as "network error". A small line every 10s keeps the stream visibly alive.
+    beat = setInterval(() => {
+      try {
+        res.write('{"type":"ping"}\n');
+      } catch {
+        /* stream already closed */
+      }
+    }, 10_000);
 
     // The top-level system prompt never changes. Context that does change (connections, the open
     // dashboard's spec) is appended as a mid-conversation system message, and only when it differs
@@ -262,6 +277,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const lastContext = [...history].reverse().find((m) => m.role === "system");
     const lastContextText = lastContext ? (typeof lastContext.content === "string" ? lastContext.content : (lastContext.content ?? []).map((b) => ("text" in b ? b.text : "")).join("")) : null;
     if (lastContextText !== context) messages.push({ role: "system", content: context });
+    // Saved after every tool round, not only at the end, so a dropped connection or a timeout
+    // loses no finished steps and "lanjutkan" can pick up from there.
+    const save = () => db().query("update dashy_chats set messages = $2, updated_at = now() where id = $1", [chatId, JSON.stringify(repairToolPairs(messages))]);
 
     const runTool = async (name: string, input: Record<string, string>): Promise<string> => {
       const conn = () => {
@@ -336,6 +354,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     };
 
     for (let turn = 0; turn < MAX_TURNS; turn++) {
+      if (turn > 0 && Date.now() - started > TIME_BUDGET_MS) {
+        emit({
+          type: "error",
+          message: en
+            ? 'Paused before the server time limit. Progress is saved; send "continue" to pick up where it stopped.'
+            : 'Dijeda karena mendekati batas waktu server. Progres sudah tersimpan; kirim "lanjutkan" untuk meneruskan.',
+        });
+        break;
+      }
       const response = await client.beta.messages.create({
         model: MODEL,
         max_tokens: 16000,
@@ -375,13 +402,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
       messages.push({ role: "user", content: results });
+      await save();
       if (turn === MAX_TURNS - 1) emit({ type: "error", message: "Build berhenti setelah terlalu banyak langkah. Kirim pesan lagi untuk melanjutkan." });
     }
 
-    await db().query("update dashy_chats set messages = $2, updated_at = now() where id = $1", [chatId, JSON.stringify(repairToolPairs(messages))]);
+    await save();
+    clearInterval(beat);
     emit({ type: "done", dashboard_id: dashboardId });
     res.end();
   } catch (e) {
+    clearInterval(beat);
     if (res.headersSent) {
       const msg = e instanceof Anthropic.AuthenticationError
         ? "ANTHROPIC_API_KEY ditolak. Periksa key di Vercel."
@@ -389,6 +419,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ? "Kena batas pemakaian Claude API. Coba lagi sebentar lagi."
           : e instanceof Error ? e.message : "Terjadi kesalahan.";
       res.write(JSON.stringify({ type: "error", message: msg }) + "\n");
+      // the error above already explains what happened; "done" tells the page the stream ended on purpose
+      res.write(JSON.stringify({ type: "done", dashboard_id: null }) + "\n");
       return res.end();
     }
     sendError(res, e);

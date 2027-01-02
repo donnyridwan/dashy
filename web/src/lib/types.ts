@@ -82,3 +82,4 @@ export type BuildEvent =
   | { type: "error"; message: string }
   | { type: "saved"; dashboard_id: string }
   | { type: "done" }
+  | { type: "ping" }

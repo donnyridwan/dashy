@@ -78,11 +78,24 @@ export const liveBackend: Backend = {
   renameConnection: async (id, name) => void (await call("connections?id=" + id, body("PATCH", { name }))),
   suggest: () => call("suggest"),
   async build(payload, onEvent) {
-    const r = await fetch("api/build", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    })
+    // fetch and stream reads reject with a bare TypeError ("network error", "Failed to fetch")
+    // when the connection drops; say what happened and how to continue instead.
+    const dropped = () =>
+      new Error(
+        getLang() === "en"
+          ? 'The connection to the server dropped. Finished steps are saved; send "continue" to pick up where it stopped.'
+          : 'Koneksi ke server terputus. Langkah yang sudah selesai tersimpan; kirim "lanjutkan" untuk meneruskan.',
+      )
+    let r: Response
+    try {
+      r = await fetch("api/build", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+    } catch (e) {
+      throw e instanceof TypeError ? dropped() : e
+    }
     if (!r.ok || !r.body) {
       let j: { error?: string } | null = null
       try {
@@ -95,17 +108,29 @@ export const liveBackend: Backend = {
     const rd = r.body.getReader()
     const dec = new TextDecoder()
     let buf = ""
+    let finished = false
     for (;;) {
-      const { value, done } = await rd.read()
+      let chunk: ReadableStreamReadResult<Uint8Array>
+      try {
+        chunk = await rd.read()
+      } catch (e) {
+        throw e instanceof TypeError ? dropped() : e
+      }
+      const { value, done } = chunk
       if (done) break
       buf += dec.decode(value, { stream: true })
       let i
       while ((i = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, i)
         buf = buf.slice(i + 1)
-        if (line.trim()) onEvent(JSON.parse(line) as BuildEvent)
+        if (!line.trim()) continue
+        const ev = JSON.parse(line) as BuildEvent
+        if (ev.type === "done") finished = true
+        onEvent(ev)
       }
     }
+    // A stream that stops without "done" was cut off (for example by the server time limit).
+    if (!finished) throw dropped()
   },
 }
 
